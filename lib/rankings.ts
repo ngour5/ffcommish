@@ -2,6 +2,7 @@ import { getRankings } from './local-storage';
 import { mockRosters, mockUsers, mockMatchups } from './mock-data';
 import { getLeagueRosters, getLeagueUsers, getLeagueMatchups } from './sleeper';
 import type { Roster, LeagueUser, Matchup } from './sleeper';
+import type { TeamNotes } from './writers-notes';
 
 export interface TeamRankingEntry {
   rosterId: number;
@@ -11,12 +12,14 @@ export interface TeamRankingEntry {
   record: string;
   score: number;
   description: string;
+  teamNotes: TeamNotes | null;
 }
 
 export async function buildRankingEntries(
   leagueId: string,
   week: number,
-  useMock: boolean
+  useMock: boolean,
+  notesByRosterId?: Map<number, TeamNotes>,
 ): Promise<TeamRankingEntry[]> {
   const current = getRankings(leagueId, week);
   if (!current) return [];
@@ -74,6 +77,7 @@ export async function buildRankingEntries(
     record: t.record ?? recordMap.get(t.rosterId) ?? '—',
     score: t.score ?? scoreMap.get(t.rosterId) ?? 0,
     description: t.description,
+    teamNotes: notesByRosterId?.get(t.rosterId) ?? null,
   }));
 
   entries.sort((a, b) => a.rank - b.rank);

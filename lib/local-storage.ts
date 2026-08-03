@@ -1,11 +1,17 @@
 import fs from 'fs';
 import path from 'path';
 
+export interface WeekMeta {
+  week: number;
+  isDraft: boolean;
+}
+
 export interface RankingData {
   week: number;
   teams: Array<{ rosterId: number; rank: number; description: string; ownerName?: string; record?: string; score?: number }>;
   createdAt: string;
   updatedAt: string;
+  isDraft?: boolean;
 }
 
 const DATA_DIR = path.join(process.cwd(), 'data');
@@ -31,15 +37,20 @@ export function saveRankings(leagueId: string, week: number, rankings: RankingDa
   fs.writeFileSync(filePath, JSON.stringify(rankings, null, 2), 'utf-8');
 }
 
-export function getAllRankedWeeks(leagueId: string): number[] {
+export function getAllRankedWeeks(leagueId: string): WeekMeta[] {
   const leagueDir = path.join(DATA_DIR, leagueId);
   try {
     const files = fs.readdirSync(leagueDir);
     return files
       .filter((f) => f.startsWith('week-') && f.endsWith('.json'))
-      .map((f) => parseInt(f.replace('week-', '').replace('.json', ''), 10))
-      .filter((n) => !isNaN(n))
-      .sort((a, b) => a - b);
+      .map((f) => {
+        const week = parseInt(f.replace('week-', '').replace('.json', ''), 10);
+        if (isNaN(week)) return null;
+        const data = getRankings(leagueId, week);
+        return { week, isDraft: data?.isDraft ?? false };
+      })
+      .filter((m): m is WeekMeta => m !== null)
+      .sort((a, b) => a.week - b.week);
   } catch {
     return [];
   }
