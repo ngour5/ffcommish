@@ -8,20 +8,24 @@ interface Props {
   leagueId: string;
   week: number;
   weekIsVisible: boolean;
-  editHref: string;
-  newWeekHref: string;
-  importHref: string;
-  deleteRedirectHref: string;
+  isCurrentSeason: boolean;
+  nextWeek: number;
+  prevWeek: number | null;
+  rootLeagueId?: string;
+}
+
+function withRoot(path: string, rootLeagueId?: string) {
+  return rootLeagueId ? `${path}${path.includes('?') ? '&' : '?'}rootLeagueId=${rootLeagueId}` : path;
 }
 
 export default function CommissionerMenu({
   leagueId,
   week,
   weekIsVisible,
-  editHref,
-  newWeekHref,
-  importHref,
-  deleteRedirectHref,
+  isCurrentSeason,
+  nextWeek,
+  prevWeek,
+  rootLeagueId,
 }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -29,13 +33,26 @@ export default function CommissionerMenu({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
 
+  const base = `/league/${leagueId}/rankings`;
+  const editHref = `${base}?week=${week}&mode=edit`;
+  const newWeekHref = `${base}?week=${nextWeek}&mode=edit`;
+  const importHref = withRoot(`${base}/import`, rootLeagueId);
+  const deleteRedirectHref = withRoot(prevWeek !== null ? `${base}?week=${prevWeek}` : base, rootLeagueId);
+
   useEffect(() => {
+    if (!open) return;
     function onClickOutside(e: MouseEvent) {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     }
     document.addEventListener('mousedown', onClickOutside);
     return () => document.removeEventListener('mousedown', onClickOutside);
-  }, []);
+  }, [open]);
+
+  useEffect(() => {
+    if (!errorMsg) return;
+    const id = setTimeout(() => setErrorMsg(null), 3000);
+    return () => clearTimeout(id);
+  }, [errorMsg]);
 
   async function handleDelete() {
     setOpen(false);
@@ -51,12 +68,10 @@ export default function CommissionerMenu({
     if (res.ok) {
       router.push(deleteRedirectHref);
       router.refresh();
-      setDeleting(false);
     } else {
-      setDeleting(false);
       setErrorMsg('Failed to delete week.');
-      setTimeout(() => setErrorMsg(null), 3000);
     }
+    setDeleting(false);
   }
 
   return (
@@ -100,7 +115,7 @@ export default function CommissionerMenu({
               <div className="border-t border-gray-700" />
             </>
           )}
-          {newWeekHref && (
+          {isCurrentSeason && (
             <Link
               href={newWeekHref}
               onClick={() => setOpen(false)}

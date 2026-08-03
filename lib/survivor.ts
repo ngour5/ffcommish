@@ -35,13 +35,17 @@ export async function computeSurvivorState(
   leagueSeason?: string,
 ): Promise<SurvivorState> {
   const nflState = useMock ? mockNFLState : await getNFLState();
-  const rawWeek = nflState.week;
+  // display_week only advances once the prior week's scoring is finalized (Tuesday morning),
+  // so weeks 1..display_week-1 are the ones with locked-in scores. display_week itself is
+  // in-progress or upcoming — we intentionally do not surface partial scores from it.
+  const displayWeek = nflState.display_week;
   const isPastSeason = leagueSeason !== undefined && leagueSeason < nflState.season;
-  // Pre-season: current season but week 0 — season hasn't started yet
-  const isPreseason = !isPastSeason && rawWeek === 0;
+  const completedWeeks = isPastSeason
+    ? Math.min(SURVIVOR_FINAL_WEEK, totalTeams - 1)
+    : Math.min(Math.max(displayWeek - 1, 0), SURVIVOR_FINAL_WEEK, totalTeams - 1);
   const currentWeek = isPastSeason
     ? SURVIVOR_FINAL_WEEK + 1
-    : Math.min(rawWeek === 0 ? 1 : rawWeek, SURVIVOR_FINAL_WEEK);
+    : Math.min(Math.max(displayWeek, 1), SURVIVOR_FINAL_WEEK + 1);
 
   const [rosters, users] = await Promise.all([
     useMock ? Promise.resolve(mockRosters) : getLeagueRosters(leagueId),
@@ -61,20 +65,6 @@ export async function computeSurvivorState(
 
   const remaining = new Set(rosters.map((r) => r.roster_id));
   const eliminated: EliminatedTeam[] = [];
-
-  if (isPreseason) {
-    return {
-      remaining: [...remaining].map((id) => ({ rosterId: id, teamName: teamName.get(id) ?? `Team ${id}`, ownerName: ownerName.get(id) ?? `Team ${id}` })),
-      eliminated: [],
-      lowestThisWeek: null,
-      secondLowestThisWeek: null,
-      winner: null,
-      currentWeek: 1,
-      isComplete: false,
-    };
-  }
-
-  const completedWeeks = Math.min(currentWeek - 1, totalTeams - 1);
 
   let allHistoricalMatchups: Matchup[][] = [];
   if (completedWeeks > 0) {
@@ -127,42 +117,13 @@ export async function computeSurvivorState(
     };
   }
 
-  let currentMatchups: Matchup[];
-  if (useMock) {
-    currentMatchups = mockMatchups[currentWeek] ?? [];
-  } else {
-    currentMatchups = await getLeagueMatchups(leagueId, currentWeek);
-  }
-
-  const remainingScores = currentMatchups
-    .filter((m) => remaining.has(m.roster_id))
-    .sort((a, b) => a.points - b.points);
-
-  const lowestThisWeek: DangerTeam | null = remainingScores[0]
-    ? {
-        rosterId: remainingScores[0].roster_id,
-        teamName: teamName.get(remainingScores[0].roster_id) ?? `Team ${remainingScores[0].roster_id}`,
-        ownerName: ownerName.get(remainingScores[0].roster_id) ?? `Team ${remainingScores[0].roster_id}`,
-        score: remainingScores[0].points,
-      }
-    : null;
-
-  const secondLowestThisWeek: DangerTeam | null = remainingScores[1]
-    ? {
-        rosterId: remainingScores[1].roster_id,
-        teamName: teamName.get(remainingScores[1].roster_id) ?? `Team ${remainingScores[1].roster_id}`,
-        ownerName: ownerName.get(remainingScores[1].roster_id) ?? `Team ${remainingScores[1].roster_id}`,
-        score: remainingScores[1].points,
-      }
-    : null;
-
   const remainingList = [...remaining].map((id) => ({ rosterId: id, teamName: teamName.get(id) ?? `Team ${id}`, ownerName: ownerName.get(id) ?? `Team ${id}` }));
 
   return {
     remaining: remainingList,
     eliminated,
-    lowestThisWeek,
-    secondLowestThisWeek,
+    lowestThisWeek: null,
+    secondLowestThisWeek: null,
     winner: null,
     currentWeek,
     isComplete: false,

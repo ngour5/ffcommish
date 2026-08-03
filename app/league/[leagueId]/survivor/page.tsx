@@ -1,7 +1,31 @@
 import Link from 'next/link';
 import { USE_MOCK_DATA, mockLeague } from '@/lib/mock-data';
 import { getLeague } from '@/lib/sleeper';
-import { computeSurvivorState } from '@/lib/survivor';
+import { computeSurvivorState, type EliminatedTeam } from '@/lib/survivor';
+
+function EliminatedTimeline({ teams, muted }: { teams: EliminatedTeam[]; muted: boolean }) {
+  const connector = muted ? 'bg-gray-800' : 'bg-gray-700';
+  const label = muted ? 'text-gray-500' : 'text-gray-400';
+  const meta = muted ? 'text-gray-600' : 'text-gray-400';
+  return (
+    <div>
+      {teams.map((t, i) => (
+        <div key={t.rosterId} className="flex gap-4">
+          <div className="flex flex-col items-center">
+            <div className="w-2 h-2 rounded-full bg-red-700 mt-1.5 shrink-0" />
+            {i < teams.length - 1 && <div className={`w-px flex-1 mt-1 ${connector}`} />}
+          </div>
+          <div className="pb-4">
+            <p className={`text-xs mb-0.5 ${label}`}>Week {t.week}</p>
+            <p className="text-sm font-medium text-gray-200">{t.teamName}</p>
+            {t.ownerName !== t.teamName && <p className={`text-xs ${label}`}>{t.ownerName}</p>}
+            <p className={`text-xs mt-0.5 ${meta}`}>{t.score.toFixed(2)} pts</p>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 interface Props {
   params: Promise<{ leagueId: string }>;
@@ -55,24 +79,7 @@ export default async function SurvivorPage({ params, searchParams }: Props) {
           {eliminatedDesc.length > 0 && (
             <div>
               <p className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-4">Eliminated</p>
-              <div>
-                {eliminatedDesc.map((t, i, arr) => (
-                  <div key={t.rosterId} className="flex gap-4">
-                    <div className="flex flex-col items-center">
-                      <div className="w-2 h-2 rounded-full bg-red-700 mt-1.5 shrink-0" />
-                      {i < arr.length - 1 && <div className="w-px flex-1 bg-gray-800 mt-1" />}
-                    </div>
-                    <div className="pb-4">
-                      <p className="text-xs text-gray-500 mb-0.5">Week {t.week}</p>
-                      <p className="text-sm font-medium text-gray-200">{t.teamName}</p>
-                      {t.ownerName !== t.teamName && (
-                        <p className="text-xs text-gray-500">{t.ownerName}</p>
-                      )}
-                      <p className="text-xs text-gray-600 mt-0.5">{t.score.toFixed(2)} pts</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <EliminatedTimeline teams={eliminatedDesc} muted />
             </div>
           )}
         </div>
@@ -80,7 +87,7 @@ export default async function SurvivorPage({ params, searchParams }: Props) {
     );
   }
 
-  const eliminatedSorted = [...state.eliminated].sort((a, b) => a.week - b.week);
+  const eliminatedDescLive = [...state.eliminated].sort((a, b) => b.week - a.week);
 
   const remainingExcludingAtRisk = state.lowestThisWeek
     ? state.remaining.filter((t) => t.rosterId !== state.lowestThisWeek!.rosterId)
@@ -122,27 +129,10 @@ export default async function SurvivorPage({ params, searchParams }: Props) {
           <p className="text-gray-500 text-sm mb-8">Waiting for this week&apos;s scores...</p>
         )}
 
-        {eliminatedSorted.length > 0 && (
+        {eliminatedDescLive.length > 0 && (
           <div className="mb-8">
             <p className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-4">Eliminated</p>
-            <div>
-              {[...eliminatedSorted].reverse().map((t, i, arr) => (
-                <div key={t.rosterId} className="flex gap-4">
-                  <div className="flex flex-col items-center">
-                    <div className="w-2 h-2 rounded-full bg-red-700 mt-1.5 shrink-0" />
-                    {i < arr.length - 1 && <div className="w-px flex-1 bg-gray-700 mt-1" />}
-                  </div>
-                  <div className="pb-4">
-                    <p className="text-xs text-gray-400 mb-0.5">Week {t.week}</p>
-                    <p className="text-sm font-medium text-gray-200">{t.teamName}</p>
-                    {t.ownerName !== t.teamName && (
-                      <p className="text-xs text-gray-400">{t.ownerName}</p>
-                    )}
-                    <p className="text-xs text-gray-400 mt-0.5">{t.score.toFixed(2)} pts</p>
-                  </div>
-                </div>
-              ))}
-            </div>
+            <EliminatedTimeline teams={eliminatedDescLive} muted={false} />
           </div>
         )}
 

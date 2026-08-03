@@ -98,6 +98,6 @@ data/                                # Auto-created; gitignored ranking JSON fil
 
 | State | Detection | Behaviour |
 |---|---|---|
-| Pre-season | `rawWeek === 0` and not a past season | Returns all teams as remaining, no eliminations, no winner |
-| In-progress | `rawWeek >= 1` and current season | Eliminates through completed weeks; shows live danger team for current week |
+| Pre-season | `display_week === 0` and not a past season | Returns all teams as remaining, no eliminations, no winner |
+| In-progress | `display_week >= 1` and current season | Eliminates through `display_week - 1` (weeks Sleeper has marked finalized). Current week always renders as "awaiting scores" until `display_week` advances past it (typically Tuesday morning) |
 | Past season / complete | `leagueSeason < nflState.season` or `remaining.size === 1` | Sets `isComplete: true`, declares winner |

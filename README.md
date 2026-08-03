@@ -6,7 +6,7 @@ A web app for writing and sharing weekly fantasy football power rankings, synced
 
 - Pulls your leagues from Sleeper automatically when you enter your username
 - **Power Rankings:** write weekly rankings with commentary; share a read-only view with leaguemates. Viewers can browse past weeks using the week tabs. Commissioners get a ⋮ menu to edit, delete, or add weeks and import from a spreadsheet.
-- **Survivor:** auto-computes weekly eliminations from Sleeper matchup data — each week the lowest-scoring remaining team is knocked out. Shows the current at-risk team (live danger card), the next closest, the eliminated list, and remaining teams. Once one team outlasts all others, a winner card is shown. Handles pre-season (no games played yet) by listing all teams as remaining.
+- **Survivor:** auto-computes weekly eliminations from Sleeper matchup data — each week the lowest-scoring remaining team is knocked out. Eliminations only lock in once Sleeper marks a week finalized (typically Tuesday morning); mid-week the page shows "awaiting scores" so partial Sunday scores don't leak in. Once one team outlasts all others, a winner card is shown.
 - **Writer's Notes:** a collapsible reference panel on the edit page showing top/bottom starters, top bench player, and injury flags per team to help write weekly blurbs.
 
 ## Modes

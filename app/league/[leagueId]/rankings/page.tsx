@@ -139,10 +139,7 @@ export default async function RankingsPage({ params, searchParams }: Props) {
 
   // ── View mode ─────────────────────────────────────────────────────────────
   const weekIsVisible = rankedWeeks.some((w) => w.week === selectedWeek);
-  const prevWeek = rankedWeeks.filter((w) => w.week < selectedWeek).at(-1);
-  const deleteRedirectHref = prevWeek
-    ? `/league/${leagueId}/rankings?week=${prevWeek.week}${rootLeagueId ? `&rootLeagueId=${rootLeagueId}` : ''}`
-    : `/league/${leagueId}/rankings${rootLeagueId ? `?rootLeagueId=${rootLeagueId}` : ''}`;
+  const prevWeek = rankedWeeks.filter((w) => w.week < selectedWeek).at(-1)?.week ?? null;
   const allNotes = weekIsVisible ? await buildWritersNotes(leagueId, selectedWeek, USE_MOCK_DATA) : [];
   const notesByRosterId = new Map(allNotes.map((n) => [n.rosterId, n]));
 
@@ -165,12 +162,10 @@ export default async function RankingsPage({ params, searchParams }: Props) {
               leagueId={leagueId}
               week={selectedWeek}
               weekIsVisible={weekIsVisible}
-              editHref={`/league/${leagueId}/rankings?week=${selectedWeek}&mode=edit`}
-              newWeekHref={isCurrentSeason ? `/league/${leagueId}/rankings?week=${nextWeek}&mode=edit` : ''}
-              importHref={rootLeagueId
-                ? `/league/${leagueId}/rankings/import?rootLeagueId=${rootLeagueId}`
-                : `/league/${leagueId}/rankings/import`}
-              deleteRedirectHref={deleteRedirectHref}
+              isCurrentSeason={isCurrentSeason}
+              nextWeek={nextWeek}
+              prevWeek={prevWeek}
+              rootLeagueId={rootLeagueId}
             />
           )}
         </div>
