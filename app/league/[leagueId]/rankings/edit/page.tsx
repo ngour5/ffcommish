@@ -3,7 +3,9 @@ import { isCommissioner } from '@/lib/auth';
 import { getRankings, getAllRankedWeeks } from '@/lib/local-storage';
 import { USE_MOCK_DATA, mockRosters, mockUsers } from '@/lib/mock-data';
 import { getLeagueRosters, getLeagueUsers } from '@/lib/sleeper';
+import { buildWritersNotes } from '@/lib/writers-notes';
 import RankingsEditor from '@/components/rankings/RankingsEditor';
+import WritersNotes from '@/components/rankings/WritersNotes';
 
 interface Props {
   params: Promise<{ leagueId: string }>;
@@ -38,6 +40,8 @@ export default async function RankingsEditPage({ params, searchParams }: Props) 
       getLeagueUsers(leagueId),
     ]);
   }
+
+  const writersNotes = await buildWritersNotes(leagueId, newWeek - 1, USE_MOCK_DATA);
 
   const userMap = new Map<string, string>();
   for (const u of users) {
@@ -98,6 +102,9 @@ export default async function RankingsEditPage({ params, searchParams }: Props) 
     <main className="flex-1 flex flex-col items-center px-4 py-16">
       <div className="w-full max-w-2xl">
         <RankingsEditor leagueId={leagueId} week={newWeek} initialTeams={initialTeams} />
+        <div className="mt-6">
+          <WritersNotes notes={writersNotes} />
+        </div>
       </div>
     </main>
   );
