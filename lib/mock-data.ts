@@ -10,6 +10,7 @@ export const mockLeague: League = {
   status: 'in_season',
   commissioner_id: 'user_1',
   avatar: null,
+  previous_league_id: null,
 };
 
 export const mockUsers: LeagueUser[] = [

@@ -8,11 +8,13 @@ import TeamCard from '@/components/rankings/TeamCard';
 
 interface Props {
   params: Promise<{ leagueId: string }>;
-  searchParams: Promise<{ week?: string }>;
+  searchParams: Promise<{ week?: string; rootLeagueId?: string }>;
 }
 
 export default async function RankingsPage({ params, searchParams }: Props) {
-  const [{ leagueId }, { week: weekParam }] = await Promise.all([params, searchParams]);
+  const [{ leagueId }, { week: weekParam, rootLeagueId }] = await Promise.all([params, searchParams]);
+
+  const isCurrentSeason = !rootLeagueId;
 
   const rankedWeeks = USE_MOCK_DATA ? [2, 3, 4] : getAllRankedWeeks(leagueId);
 
@@ -25,20 +27,21 @@ export default async function RankingsPage({ params, searchParams }: Props) {
     isCommissioner(),
   ]);
 
+  const backHref = rootLeagueId
+    ? `/league/${leagueId}?rootLeagueId=${rootLeagueId}`
+    : `/league/${leagueId}`;
+
   return (
     <main className="flex-1 flex flex-col items-center px-4 py-16">
       <div className="w-full max-w-2xl">
         <div className="mb-2">
-          <Link
-            href={`/league/${leagueId}`}
-            className="text-sm text-gray-500 hover:text-green-400 transition-colors"
-          >
+          <Link href={backHref} className="text-sm text-gray-500 hover:text-green-400 transition-colors">
             &larr; Back to League
           </Link>
         </div>
         <div className="flex items-center justify-between mb-5">
           <h1 className="text-3xl font-bold text-green-400 tracking-tight">Power Rankings</h1>
-          {commish && (
+          {commish && isCurrentSeason && (
             <Link
               href={`/league/${leagueId}/rankings/edit`}
               className="px-3 py-1.5 bg-gray-800 border border-gray-700 hover:border-green-500 text-sm text-gray-300 hover:text-green-400 rounded-lg transition-colors"
@@ -52,7 +55,8 @@ export default async function RankingsPage({ params, searchParams }: Props) {
             weeks={rankedWeeks}
             selectedWeek={selectedWeek}
             leagueId={leagueId}
-            commish={commish}
+            commish={commish && isCurrentSeason}
+            rootLeagueId={rootLeagueId}
           />
         )}
         {entries.length === 0 ? (

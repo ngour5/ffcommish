@@ -34,6 +34,8 @@ Copy `.env.example` to `.env.local`:
 |---|---|
 | `NEXT_PUBLIC_USE_MOCK_DATA` | `true` = use mock data (no Sleeper needed), `false` = live Sleeper data |
 | `COMMISSIONER_PASSWORD` | Password to unlock commissioner mode |
+| `SEASON` | Sleeper season year to load (e.g. `2025` for last year's league) |
+| `SURVIVOR_FINAL_WEEK` | Last week survivor runs — caps the current week so historical seasons show a completed final state (e.g. `14`) |
 
 ## Test mode
 

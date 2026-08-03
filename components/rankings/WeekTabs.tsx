@@ -8,10 +8,16 @@ interface Props {
   selectedWeek: number;
   leagueId: string;
   commish?: boolean;
+  rootLeagueId?: string;
 }
 
-export default function WeekTabs({ weeks, selectedWeek, leagueId, commish }: Props) {
+export default function WeekTabs({ weeks, selectedWeek, leagueId, commish, rootLeagueId }: Props) {
   const router = useRouter();
+
+  function weekHref(week: number) {
+    const base = `/league/${leagueId}/rankings?week=${week}`;
+    return rootLeagueId ? `${base}&rootLeagueId=${rootLeagueId}` : base;
+  }
 
   return (
     <div className="flex gap-2 overflow-x-auto pb-1 mb-6">
@@ -20,7 +26,7 @@ export default function WeekTabs({ weeks, selectedWeek, leagueId, commish }: Pro
         return (
           <div key={week} className="flex items-center gap-1 flex-shrink-0">
             <button
-              onClick={() => router.push(`/league/${leagueId}/rankings?week=${week}`)}
+              onClick={() => router.push(weekHref(week))}
               className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors ${
                 active
                   ? 'bg-green-600 text-white'
