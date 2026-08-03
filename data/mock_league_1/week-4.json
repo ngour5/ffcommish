@@ -1,0 +1,19 @@
+{
+  "week": 4,
+  "teams": [
+    { "rosterId": 1, "rank": 1, "description": "CommishKing makes it three straight at #1. Undefeated and it isn't close." },
+    { "rosterId": 2, "rank": 2, "description": "GridironGuru keeps climbing. Week 3 was a statement — this team is for real." },
+    { "rosterId": 5, "rank": 3, "description": "FantasyOracle bounces back to the top 3. That week 2 blip was just noise." },
+    { "rosterId": 3, "rank": 4, "description": "TouchdownTony drops two — rough week 3, but 3-1 still looks good on paper." },
+    { "rosterId": 6, "rank": 5, "description": "EndZoneEvan earns a top-5 spot. Three consecutive weeks of improvement is no accident." },
+    { "rosterId": 7, "rank": 6, "description": "RedZoneRach slips one. Still a solid squad, but the WR situation needs attention." },
+    { "rosterId": 4, "rank": 7, "description": "BlitzQueen continues to fade. A 2-1 record flatters a team struggling to crack 110." },
+    { "rosterId": 9, "rank": 8, "description": "PigskinPete holds at 8. Close losses keep piling up — luck has to turn eventually." },
+    { "rosterId": 11, "rank": 9, "description": "SpiralSara rockets from 12 to 9 after a massive week. The ceiling is real." },
+    { "rosterId": 8, "rank": 10, "description": "SackMaster falls a spot after another inconsistent outing. Hard to trust week to week." },
+    { "rosterId": 10, "rank": 11, "description": "HailMaryHank drops one — 79 points is becoming a habit and that's not a compliment." },
+    { "rosterId": 12, "rank": 12, "description": "FirstDownFred stays in last. Something needs to change at the trade deadline or this season is over." }
+  ],
+  "createdAt": "2024-09-24T12:00:00.000Z",
+  "updatedAt": "2024-09-24T12:00:00.000Z"
+}

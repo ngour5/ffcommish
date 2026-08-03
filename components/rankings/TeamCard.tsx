@@ -1,0 +1,49 @@
+import type { TeamRankingEntry } from '@/lib/rankings';
+
+interface Props {
+  entry: TeamRankingEntry;
+}
+
+function DeltaBadge({ rank, previousRank }: { rank: number; previousRank: number | null }) {
+  if (previousRank === null) return null;
+
+  const delta = previousRank - rank;
+  if (delta > 0) {
+    return (
+      <span className="text-xs font-medium text-green-400">
+        &#9650; {delta}
+      </span>
+    );
+  }
+  if (delta < 0) {
+    return (
+      <span className="text-xs font-medium text-red-400">
+        &#9660; {Math.abs(delta)}
+      </span>
+    );
+  }
+  return <span className="text-xs font-medium text-gray-500">&#8212;</span>;
+}
+
+export default function TeamCard({ entry }: Props) {
+  return (
+    <div className="bg-gray-800 border border-gray-700 rounded-xl px-5 py-4 flex gap-5 items-start">
+      <div className="text-2xl font-bold text-green-400 w-10 shrink-0 pt-0.5">
+        #{entry.rank}
+      </div>
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-3 flex-wrap">
+          <span className="font-bold text-white">{entry.ownerName}</span>
+          <span className="text-sm text-gray-400">{entry.record}</span>
+        </div>
+        <div className="flex items-center gap-3 mt-1 flex-wrap">
+          <span className="text-sm text-gray-400">{entry.score.toFixed(1)} pts</span>
+          <DeltaBadge rank={entry.rank} previousRank={entry.previousRank} />
+        </div>
+        {entry.description && (
+          <p className="mt-2 text-sm italic text-gray-300">{entry.description}</p>
+        )}
+      </div>
+    </div>
+  );
+}

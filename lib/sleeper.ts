@@ -1,7 +1,10 @@
 const BASE_URL = 'https://api.sleeper.app/v1';
 
-async function sleeperFetch<T>(path: string): Promise<T> {
-  const res = await fetch(`${BASE_URL}${path}`, { cache: 'no-store' });
+async function sleeperFetch<T>(path: string, options?: { revalidate?: number }): Promise<T> {
+  const fetchOptions: RequestInit = options?.revalidate !== undefined
+    ? { next: { revalidate: options.revalidate } }
+    : { cache: 'no-store' };
+  const res = await fetch(`${BASE_URL}${path}`, fetchOptions);
   if (!res.ok) {
     throw new Error(`Sleeper API error: ${res.status} ${res.statusText} for ${path}`);
   }
@@ -14,7 +17,7 @@ export function getUser(username: string) {
     username: string;
     display_name: string;
     avatar: string | null;
-  }>(`/user/${username}`);
+  } | null>(`/user/${username}`);
 }
 
 export function getUserLeagues(userId: string, season: string) {
@@ -39,6 +42,10 @@ export function getLeagueMatchups(leagueId: string, week: number) {
 
 export function getNFLState() {
   return sleeperFetch<NFLState>(`/state/nfl`);
+}
+
+export function getPlayers() {
+  return sleeperFetch<Record<string, SleeperPlayer>>('/players/nfl', { revalidate: 86400 });
 }
 
 export interface League {
@@ -77,6 +84,15 @@ export interface Matchup {
   points: number;
   players: string[];
   starters: string[];
+  players_points: Record<string, number>;
+}
+
+export interface SleeperPlayer {
+  player_id: string;
+  full_name: string | null;
+  position: string | null;
+  team: string | null;
+  injury_status: string | null;
 }
 
 export interface NFLState {
