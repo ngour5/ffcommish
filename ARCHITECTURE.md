@@ -68,6 +68,7 @@ components/
     WeekTabs.tsx                # Horizontal pill tabs for selecting a ranked week (client); shows Edit link for commissioners
     TeamCard.tsx                # Single team row: rank, owner, record, score, delta, description
     RankingsEditor.tsx          # Commissioner drag-free editor: up/down reorder, descriptions, publish (client)
+    WritersNotes.tsx            # Collapsible reference panel: top/bottom starters, bench, injuries per team (client)
 
 lib/
   sleeper.ts                    # Sleeper API client
@@ -76,6 +77,8 @@ lib/
   auth.ts                       # isCommissioner() server helper
   rankings.ts                   # buildRankingEntries(): joins local ranking JSON with
                                 #   Sleeper rosters/users/matchups into TeamRankingEntry[]
+  writers-notes.ts              # buildWritersNotes(): computes per-team top/bottom starters,
+                                #   top bench, and injury flags from matchup + player data
 
 data/                           # Auto-created; gitignored ranking JSON files
 ```
