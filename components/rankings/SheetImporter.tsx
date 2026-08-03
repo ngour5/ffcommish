@@ -57,7 +57,8 @@ export default function SheetImporter({ leagueId, ownerNames, backHref }: Props)
 
       <h1 className="text-3xl font-bold text-green-400 tracking-tight mb-1">Import from Sheet</h1>
       <p className="text-gray-500 text-sm mb-8">
-        Upload the season&apos;s Power Rankings Excel file. Each <span className="text-gray-300 font-mono">Week N</span> tab will be imported; other tabs are ignored.
+        Upload a Power Rankings <span className="text-gray-300 font-mono">.xlsx</span> or <span className="text-gray-300 font-mono">.csv</span> file.
+        For Excel files, each <span className="text-gray-300 font-mono">Week N</span> tab is imported and other tabs are ignored.
       </p>
 
       {/* Format reference */}
@@ -116,7 +117,7 @@ export default function SheetImporter({ leagueId, ownerNames, backHref }: Props)
         <input
           ref={fileRef}
           type="file"
-          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
           className="block w-full text-sm text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-gray-700 file:text-gray-200 hover:file:bg-gray-600 file:cursor-pointer cursor-pointer"
         />
         <button
