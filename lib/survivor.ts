@@ -36,12 +36,12 @@ export async function computeSurvivorState(
 ): Promise<SurvivorState> {
   const nflState = useMock ? mockNFLState : await getNFLState();
   const rawWeek = nflState.week;
-  // Past seasons are fully complete; week 0 = offseason, also treat as complete
   const isPastSeason = leagueSeason !== undefined && leagueSeason < nflState.season;
-  const currentWeek =
-    isPastSeason || rawWeek === 0
-      ? SURVIVOR_FINAL_WEEK + 1
-      : Math.min(rawWeek, SURVIVOR_FINAL_WEEK);
+  // Pre-season: current season but week 0 — season hasn't started yet
+  const isPreseason = !isPastSeason && rawWeek === 0;
+  const currentWeek = isPastSeason
+    ? SURVIVOR_FINAL_WEEK + 1
+    : Math.min(rawWeek === 0 ? 1 : rawWeek, SURVIVOR_FINAL_WEEK);
 
   const [rosters, users] = await Promise.all([
     useMock ? Promise.resolve(mockRosters) : getLeagueRosters(leagueId),
@@ -61,6 +61,18 @@ export async function computeSurvivorState(
 
   const remaining = new Set(rosters.map((r) => r.roster_id));
   const eliminated: EliminatedTeam[] = [];
+
+  if (isPreseason) {
+    return {
+      remaining: [...remaining].map((id) => ({ rosterId: id, teamName: teamName.get(id) ?? `Team ${id}`, ownerName: ownerName.get(id) ?? `Team ${id}` })),
+      eliminated: [],
+      lowestThisWeek: null,
+      secondLowestThisWeek: null,
+      winner: null,
+      currentWeek: 1,
+      isComplete: false,
+    };
+  }
 
   const completedWeeks = Math.min(currentWeek - 1, totalTeams - 1);
 

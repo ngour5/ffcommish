@@ -9,7 +9,7 @@ import WeekTabs from '@/components/rankings/WeekTabs';
 import TeamCard from '@/components/rankings/TeamCard';
 import RankingsEditor from '@/components/rankings/RankingsEditor';
 import WritersNotes from '@/components/rankings/WritersNotes';
-import ShareButton from '@/components/rankings/ShareButton';
+import CommissionerMenu from '@/components/rankings/CommissionerMenu';
 import type { WeekMeta } from '@/lib/local-storage';
 
 interface Props {
@@ -139,6 +139,10 @@ export default async function RankingsPage({ params, searchParams }: Props) {
 
   // ── View mode ─────────────────────────────────────────────────────────────
   const weekIsVisible = rankedWeeks.some((w) => w.week === selectedWeek);
+  const prevWeek = rankedWeeks.filter((w) => w.week < selectedWeek).at(-1);
+  const deleteRedirectHref = prevWeek
+    ? `/league/${leagueId}/rankings?week=${prevWeek.week}${rootLeagueId ? `&rootLeagueId=${rootLeagueId}` : ''}`
+    : `/league/${leagueId}/rankings${rootLeagueId ? `?rootLeagueId=${rootLeagueId}` : ''}`;
   const allNotes = weekIsVisible ? await buildWritersNotes(leagueId, selectedWeek, USE_MOCK_DATA) : [];
   const notesByRosterId = new Map(allNotes.map((n) => [n.rosterId, n]));
 
@@ -155,53 +159,37 @@ export default async function RankingsPage({ params, searchParams }: Props) {
           </Link>
         </div>
         <div className="flex items-center justify-between mb-5">
-          <div className="flex items-center gap-3">
-            <h1 className="text-3xl font-bold text-green-400 tracking-tight">Power Rankings</h1>
-            <ShareButton />
-          </div>
-          {commish && isCurrentSeason && (
-            <div className="flex items-center gap-2">
-              {weekIsVisible && (
-                <Link
-                  href={`/league/${leagueId}/rankings?week=${selectedWeek}&mode=edit`}
-                  className="px-3 py-1.5 bg-gray-800 border border-gray-700 hover:border-green-500 text-sm text-gray-300 hover:text-green-400 rounded-lg transition-colors"
-                >
-                  Edit Week
-                </Link>
-              )}
-              <Link
-                href={`/league/${leagueId}/rankings?week=${nextWeek}&mode=edit`}
-                className="px-3 py-1.5 bg-gray-800 border border-gray-700 hover:border-green-500 text-sm text-gray-300 hover:text-green-400 rounded-lg transition-colors"
-              >
-                + New Week
-              </Link>
-              <Link
-                href={`/league/${leagueId}/rankings/import`}
-                className="px-3 py-1.5 bg-gray-800 border border-gray-700 hover:border-green-500 text-sm text-gray-300 hover:text-green-400 rounded-lg transition-colors"
-              >
-                Import from Sheet
-              </Link>
-            </div>
-          )}
-          {commish && !isCurrentSeason && (
-            <Link
-              href={`/league/${leagueId}/rankings/import?rootLeagueId=${rootLeagueId}`}
-              className="px-3 py-1.5 bg-gray-800 border border-gray-700 hover:border-green-500 text-sm text-gray-300 hover:text-green-400 rounded-lg transition-colors"
-            >
-              Import from Sheet
-            </Link>
+          <h1 className="text-3xl font-bold text-green-400 tracking-tight">Power Rankings</h1>
+          {commish && (
+            <CommissionerMenu
+              leagueId={leagueId}
+              week={selectedWeek}
+              weekIsVisible={weekIsVisible}
+              editHref={`/league/${leagueId}/rankings?week=${selectedWeek}&mode=edit`}
+              newWeekHref={isCurrentSeason ? `/league/${leagueId}/rankings?week=${nextWeek}&mode=edit` : ''}
+              importHref={rootLeagueId
+                ? `/league/${leagueId}/rankings/import?rootLeagueId=${rootLeagueId}`
+                : `/league/${leagueId}/rankings/import`}
+              deleteRedirectHref={deleteRedirectHref}
+            />
           )}
         </div>
         {rankedWeeks.length > 0 && (
-          <WeekTabs
-            weeks={rankedWeeks}
-            selectedWeek={selectedWeek}
-            leagueId={leagueId}
-            rootLeagueId={rootLeagueId}
-          />
+          <div className="sticky top-0 z-20 bg-gray-950 -mx-4 px-4 pt-2">
+            <WeekTabs
+              weeks={rankedWeeks}
+              selectedWeek={selectedWeek}
+              leagueId={leagueId}
+              rootLeagueId={rootLeagueId}
+            />
+          </div>
         )}
         {entries.length === 0 ? (
-          <p className="text-gray-500">No rankings published for this week yet.</p>
+          <div className="mt-12 flex flex-col items-center text-center gap-3">
+            <span className="text-5xl">📋</span>
+            <p className="text-gray-400 font-medium">No rankings yet for this week</p>
+            <p className="text-sm text-gray-600">Check back once the commissioner publishes Week {selectedWeek}.</p>
+          </div>
         ) : (
           <div className="flex flex-col gap-3">
             {entries.map((entry) => (
