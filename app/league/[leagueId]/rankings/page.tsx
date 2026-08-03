@@ -2,8 +2,8 @@ import Link from 'next/link';
 import { getAllRankedWeeks, getRankings } from '@/lib/local-storage';
 import { buildRankingEntries } from '@/lib/rankings';
 import { buildWritersNotes } from '@/lib/writers-notes';
-import { USE_MOCK_DATA, mockRosters, mockUsers } from '@/lib/mock-data';
-import { isCommissioner } from '@/lib/auth';
+import { USE_MOCK_DATA, mockLeague, mockRosters, mockUsers } from '@/lib/mock-data';
+import { isLeagueCommissioner } from '@/lib/auth';
 import { getLeagueRosters, getLeagueUsers } from '@/lib/sleeper';
 import WeekTabs from '@/components/rankings/WeekTabs';
 import TeamCard from '@/components/rankings/TeamCard';
@@ -20,7 +20,7 @@ export default async function RankingsPage({ params, searchParams }: Props) {
   const [{ leagueId }, { week: weekParam, rootLeagueId, mode }] = await Promise.all([params, searchParams]);
 
   const isCurrentSeason = !rootLeagueId;
-  const commish = await isCommissioner();
+  const commish = await isLeagueCommissioner(leagueId);
   const editMode = commish && isCurrentSeason && mode === 'edit';
 
   const mockWeeksMeta: WeekMeta[] = [
@@ -28,13 +28,18 @@ export default async function RankingsPage({ params, searchParams }: Props) {
     { week: 3, isDraft: false },
     { week: 4, isDraft: false },
   ];
-  const rankedWeeks = USE_MOCK_DATA ? mockWeeksMeta : getAllRankedWeeks(leagueId);
+  const allRankedWeeks = USE_MOCK_DATA ? mockWeeksMeta : getAllRankedWeeks(leagueId);
+  // Viewers only see published weeks; commissioners see all (including drafts)
+  const rankedWeeks = commish ? allRankedWeeks : allRankedWeeks.filter((w) => !w.isDraft);
 
   const latestWeek = rankedWeeks.length > 0 ? rankedWeeks[rankedWeeks.length - 1].week : null;
   const parsedWeek = weekParam ? parseInt(weekParam, 10) : NaN;
-  const selectedWeek = !isNaN(parsedWeek) ? parsedWeek : (latestWeek ?? 2);
+  // If a viewer navigates to a draft week via URL, fall back to latest visible week
+  const requestedWeek = !isNaN(parsedWeek) ? parsedWeek : (latestWeek ?? 2);
+  const requestedIsDraft = !commish && allRankedWeeks.find((w) => w.week === requestedWeek)?.isDraft;
+  const selectedWeek = requestedIsDraft ? (latestWeek ?? requestedWeek) : requestedWeek;
 
-  const nextWeek = (latestWeek ?? 1) + 1;
+  const nextWeek = (allRankedWeeks.length > 0 ? allRankedWeeks[allRankedWeeks.length - 1].week : 1) + 1;
 
   const backHref = rootLeagueId
     ? `/league/${leagueId}?rootLeagueId=${rootLeagueId}`
@@ -102,6 +107,8 @@ export default async function RankingsPage({ params, searchParams }: Props) {
 
     const writersNotes = await buildWritersNotes(leagueId, selectedWeek - 1, USE_MOCK_DATA);
 
+    const isAlreadyPublished = draftData !== null && draftData.isDraft === false;
+
     const weeksForTabs = rankedWeeks.some((m) => m.week === selectedWeek)
       ? rankedWeeks
       : [...rankedWeeks, { week: selectedWeek, isDraft: true }].sort((a, b) => a.week - b.week);
@@ -118,10 +125,9 @@ export default async function RankingsPage({ params, searchParams }: Props) {
             weeks={weeksForTabs}
             selectedWeek={selectedWeek}
             leagueId={leagueId}
-            commish={commish}
             rootLeagueId={rootLeagueId}
           />
-          <RankingsEditor leagueId={leagueId} week={selectedWeek} initialTeams={initialTeams} viewHref={viewHref} />
+          <RankingsEditor leagueId={leagueId} week={selectedWeek} initialTeams={initialTeams} viewHref={viewHref} isAlreadyPublished={isAlreadyPublished} />
           <div className="mt-8">
             <WritersNotes notes={writersNotes} />
           </div>
@@ -131,10 +137,13 @@ export default async function RankingsPage({ params, searchParams }: Props) {
   }
 
   // ── View mode ─────────────────────────────────────────────────────────────
-  const allNotes = await buildWritersNotes(leagueId, selectedWeek, USE_MOCK_DATA);
+  const weekIsVisible = rankedWeeks.some((w) => w.week === selectedWeek);
+  const allNotes = weekIsVisible ? await buildWritersNotes(leagueId, selectedWeek, USE_MOCK_DATA) : [];
   const notesByRosterId = new Map(allNotes.map((n) => [n.rosterId, n]));
 
-  const entries = await buildRankingEntries(leagueId, selectedWeek, USE_MOCK_DATA, notesByRosterId);
+  const entries = weekIsVisible
+    ? await buildRankingEntries(leagueId, selectedWeek, USE_MOCK_DATA, notesByRosterId)
+    : [];
 
   return (
     <main className="flex-1 flex flex-col items-center px-4 py-16">
@@ -148,6 +157,14 @@ export default async function RankingsPage({ params, searchParams }: Props) {
           <h1 className="text-3xl font-bold text-green-400 tracking-tight">Power Rankings</h1>
           {commish && isCurrentSeason && (
             <div className="flex items-center gap-2">
+              {weekIsVisible && (
+                <Link
+                  href={`/league/${leagueId}/rankings?week=${selectedWeek}&mode=edit`}
+                  className="px-3 py-1.5 bg-gray-800 border border-gray-700 hover:border-green-500 text-sm text-gray-300 hover:text-green-400 rounded-lg transition-colors"
+                >
+                  Edit Week
+                </Link>
+              )}
               <Link
                 href={`/league/${leagueId}/rankings?week=${nextWeek}&mode=edit`}
                 className="px-3 py-1.5 bg-gray-800 border border-gray-700 hover:border-green-500 text-sm text-gray-300 hover:text-green-400 rounded-lg transition-colors"
@@ -176,7 +193,6 @@ export default async function RankingsPage({ params, searchParams }: Props) {
             weeks={rankedWeeks}
             selectedWeek={selectedWeek}
             leagueId={leagueId}
-            commish={commish && isCurrentSeason}
             rootLeagueId={rootLeagueId}
           />
         )}
