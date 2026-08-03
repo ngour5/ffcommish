@@ -74,9 +74,9 @@ export async function buildRankingEntries(
   }
 
   const entries: TeamRankingEntry[] = current.teams.map((t) => {
-    const storedName = t.ownerName;
-    const resolvedOwnerName = storedName ?? ownerMap.get(t.rosterId) ?? `Roster ${t.rosterId}`;
-    const resolvedTeamName = storedName ?? teamNameMap.get(t.rosterId) ?? resolvedOwnerName;
+    const resolvedOwnerName = t.ownerName ?? ownerMap.get(t.rosterId) ?? `Roster ${t.rosterId}`;
+    // teamNameMap only has entries for real Sleeper roster IDs; synthetic imported IDs fall back to ownerName
+    const resolvedTeamName = teamNameMap.get(t.rosterId) ?? resolvedOwnerName;
     return {
       rosterId: t.rosterId,
       rank: t.rank,
