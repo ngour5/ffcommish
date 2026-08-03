@@ -8,7 +8,7 @@ export interface WeekMeta {
 
 export interface RankingData {
   week: number;
-  teams: Array<{ rosterId: number; rank: number; description: string; ownerName?: string; record?: string; score?: number }>;
+  teams: Array<{ rosterId: number; rank: number; description: string; teamName?: string; ownerName?: string; record?: string; score?: number }>;
   createdAt: string;
   updatedAt: string;
   isDraft?: boolean;
