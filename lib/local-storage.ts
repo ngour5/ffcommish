@@ -37,6 +37,11 @@ export function saveRankings(leagueId: string, week: number, rankings: RankingDa
   fs.writeFileSync(filePath, JSON.stringify(rankings, null, 2), 'utf-8');
 }
 
+export function deleteRankings(leagueId: string, week: number): void {
+  const filePath = getFilePath(leagueId, week);
+  fs.rmSync(filePath);
+}
+
 export function getAllRankedWeeks(leagueId: string): WeekMeta[] {
   const leagueDir = path.join(DATA_DIR, leagueId);
   try {

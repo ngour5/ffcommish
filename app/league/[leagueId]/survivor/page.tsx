@@ -54,15 +54,22 @@ export default async function SurvivorPage({ params, searchParams }: Props) {
           </div>
           {eliminatedDesc.length > 0 && (
             <div>
-              <p className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-3">Eliminated Teams</p>
+              <p className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-4">Eliminated</p>
               <div>
-                {eliminatedDesc.map((t) => (
-                  <div key={t.rosterId} className="flex justify-between text-sm py-2 border-b border-gray-800">
-                    <span className="text-gray-300">
-                      Week {t.week} — {t.teamName}
-                      {t.ownerName !== t.teamName && <span className="text-gray-500 ml-1">({t.ownerName})</span>}
-                    </span>
-                    <span className="text-gray-500">{t.score.toFixed(2)} pts</span>
+                {eliminatedDesc.map((t, i, arr) => (
+                  <div key={t.rosterId} className="flex gap-4">
+                    <div className="flex flex-col items-center">
+                      <div className="w-2 h-2 rounded-full bg-red-700 mt-1.5 shrink-0" />
+                      {i < arr.length - 1 && <div className="w-px flex-1 bg-gray-800 mt-1" />}
+                    </div>
+                    <div className="pb-4">
+                      <p className="text-xs text-gray-500 mb-0.5">Week {t.week}</p>
+                      <p className="text-sm font-medium text-gray-200">{t.teamName}</p>
+                      {t.ownerName !== t.teamName && (
+                        <p className="text-xs text-gray-500">{t.ownerName}</p>
+                      )}
+                      <p className="text-xs text-gray-600 mt-0.5">{t.score.toFixed(2)} pts</p>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -89,7 +96,10 @@ export default async function SurvivorPage({ params, searchParams }: Props) {
         {state.lowestThisWeek ? (
           <>
             <div className="bg-red-900/40 border-2 border-red-500 rounded-2xl p-5 mb-4">
-              <p className="text-xs font-semibold uppercase tracking-widest text-red-400 mb-1">At Risk This Week</p>
+              <div className="flex items-center gap-2 mb-1">
+                <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse shrink-0" />
+                <p className="text-xs font-semibold uppercase tracking-widest text-red-400">At Risk This Week</p>
+              </div>
               <p className="text-xl font-bold text-white mb-0.5">{state.lowestThisWeek.teamName}</p>
               {state.lowestThisWeek.ownerName !== state.lowestThisWeek.teamName && (
                 <p className="text-sm text-gray-400 mb-0.5">{state.lowestThisWeek.ownerName}</p>
@@ -114,15 +124,22 @@ export default async function SurvivorPage({ params, searchParams }: Props) {
 
         {eliminatedSorted.length > 0 && (
           <div className="mb-8">
-            <p className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-3">Eliminated Teams</p>
+            <p className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-4">Eliminated</p>
             <div>
-              {[...eliminatedSorted].reverse().map((t) => (
-                <div key={t.rosterId} className="flex justify-between text-sm py-2 border-b border-gray-800">
-                  <span className="text-gray-300">
-                    Week {t.week} — {t.teamName}
-                    {t.ownerName !== t.teamName && <span className="text-gray-500 ml-1">({t.ownerName})</span>}
-                  </span>
-                  <span className="text-gray-500">{t.score.toFixed(2)} pts</span>
+              {[...eliminatedSorted].reverse().map((t, i, arr) => (
+                <div key={t.rosterId} className="flex gap-4">
+                  <div className="flex flex-col items-center">
+                    <div className="w-2 h-2 rounded-full bg-red-700 mt-1.5 shrink-0" />
+                    {i < arr.length - 1 && <div className="w-px flex-1 bg-gray-700 mt-1" />}
+                  </div>
+                  <div className="pb-4">
+                    <p className="text-xs text-gray-400 mb-0.5">Week {t.week}</p>
+                    <p className="text-sm font-medium text-gray-200">{t.teamName}</p>
+                    {t.ownerName !== t.teamName && (
+                      <p className="text-xs text-gray-400">{t.ownerName}</p>
+                    )}
+                    <p className="text-xs text-gray-400 mt-0.5">{t.score.toFixed(2)} pts</p>
+                  </div>
                 </div>
               ))}
             </div>
@@ -131,9 +148,13 @@ export default async function SurvivorPage({ params, searchParams }: Props) {
 
         <div>
           <p className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-3">Still Alive</p>
-          <p className="text-gray-300 text-sm leading-relaxed">
-            {remainingExcludingAtRisk.map((t) => t.teamName).join(', ')}
-          </p>
+          <div className="flex flex-wrap gap-2">
+            {remainingExcludingAtRisk.map((t) => (
+              <span key={t.rosterId} className="px-3 py-1.5 bg-gray-800 border border-gray-700 rounded-full text-sm text-gray-300">
+                {t.teamName}
+              </span>
+            ))}
+          </div>
         </div>
       </div>
     </main>
