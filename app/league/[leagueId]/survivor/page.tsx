@@ -46,7 +46,10 @@ export default async function SurvivorPage({ params, searchParams }: Props) {
           <h1 className="text-3xl font-bold text-green-400 mb-8 tracking-tight">Survivor</h1>
           <div className="bg-green-900/40 border-2 border-green-500 rounded-2xl p-6 text-center mb-8">
             <p className="text-xs font-semibold uppercase tracking-widest text-green-400 mb-2">Winner</p>
-            <p className="text-2xl font-bold text-white mb-1">{state.winner.ownerName}</p>
+            <p className="text-2xl font-bold text-white mb-0.5">{state.winner.teamName}</p>
+            {state.winner.ownerName !== state.winner.teamName && (
+              <p className="text-sm text-gray-400 mb-1">{state.winner.ownerName}</p>
+            )}
             <p className="text-gray-400 text-sm">Last team standing</p>
           </div>
           {eliminatedDesc.length > 0 && (
@@ -55,7 +58,10 @@ export default async function SurvivorPage({ params, searchParams }: Props) {
               <div>
                 {eliminatedDesc.map((t) => (
                   <div key={t.rosterId} className="flex justify-between text-sm py-2 border-b border-gray-800">
-                    <span className="text-gray-300">Week {t.week} — {t.ownerName}</span>
+                    <span className="text-gray-300">
+                      Week {t.week} — {t.teamName}
+                      {t.ownerName !== t.teamName && <span className="text-gray-500 ml-1">({t.ownerName})</span>}
+                    </span>
                     <span className="text-gray-500">{t.score.toFixed(2)} pts</span>
                   </div>
                 ))}
@@ -84,14 +90,20 @@ export default async function SurvivorPage({ params, searchParams }: Props) {
           <>
             <div className="bg-red-900/40 border-2 border-red-500 rounded-2xl p-5 mb-4">
               <p className="text-xs font-semibold uppercase tracking-widest text-red-400 mb-1">At Risk This Week</p>
-              <p className="text-xl font-bold text-white mb-1">{state.lowestThisWeek.ownerName}</p>
+              <p className="text-xl font-bold text-white mb-0.5">{state.lowestThisWeek.teamName}</p>
+              {state.lowestThisWeek.ownerName !== state.lowestThisWeek.teamName && (
+                <p className="text-sm text-gray-400 mb-0.5">{state.lowestThisWeek.ownerName}</p>
+              )}
               <p className="text-gray-300 text-sm">{state.lowestThisWeek.score} pts — currently lowest remaining</p>
             </div>
 
             {state.secondLowestThisWeek && (
               <div className="bg-gray-800 border border-gray-600 rounded-xl p-4 mb-8">
                 <p className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-1">Next Closest</p>
-                <p className="text-base font-semibold text-white mb-0.5">{state.secondLowestThisWeek.ownerName}</p>
+                <p className="text-base font-semibold text-white mb-0.5">{state.secondLowestThisWeek.teamName}</p>
+                {state.secondLowestThisWeek.ownerName !== state.secondLowestThisWeek.teamName && (
+                  <p className="text-sm text-gray-400 mb-0.5">{state.secondLowestThisWeek.ownerName}</p>
+                )}
                 <p className="text-gray-400 text-sm">{state.secondLowestThisWeek.score} pts</p>
               </div>
             )}
@@ -107,7 +119,8 @@ export default async function SurvivorPage({ params, searchParams }: Props) {
               {[...eliminatedSorted].reverse().map((t) => (
                 <div key={t.rosterId} className="flex justify-between text-sm py-2 border-b border-gray-800">
                   <span className="text-gray-300">
-                    Week {t.week} — {t.ownerName}
+                    Week {t.week} — {t.teamName}
+                    {t.ownerName !== t.teamName && <span className="text-gray-500 ml-1">({t.ownerName})</span>}
                   </span>
                   <span className="text-gray-500">{t.score.toFixed(2)} pts</span>
                 </div>
@@ -119,7 +132,7 @@ export default async function SurvivorPage({ params, searchParams }: Props) {
         <div>
           <p className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-3">Still Alive</p>
           <p className="text-gray-300 text-sm leading-relaxed">
-            {remainingExcludingAtRisk.map((t) => t.ownerName).join(', ')}
+            {remainingExcludingAtRisk.map((t) => t.teamName).join(', ')}
           </p>
         </div>
       </div>

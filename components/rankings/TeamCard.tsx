@@ -41,10 +41,13 @@ export default function TeamCard({ entry }: Props) {
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-3 flex-wrap">
-          <span className="font-bold text-white">{entry.ownerName}</span>
+          <span className="font-bold text-white">{entry.teamName}</span>
           <span className="text-sm text-gray-400">{entry.record}</span>
         </div>
-        <div className="flex items-center gap-3 mt-1 flex-wrap">
+        <div className="flex items-center gap-3 mt-0.5 flex-wrap">
+          {entry.ownerName !== entry.teamName && (
+            <span className="text-sm text-gray-400">{entry.ownerName}</span>
+          )}
           <span className="text-sm text-gray-400">{entry.score.toFixed(1)} pts</span>
           <DeltaBadge rank={entry.rank} previousRank={entry.previousRank} />
         </div>

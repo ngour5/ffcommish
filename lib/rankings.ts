@@ -8,6 +8,7 @@ export interface TeamRankingEntry {
   rosterId: number;
   rank: number;
   previousRank: number | null;
+  teamName: string;
   ownerName: string;
   record: string;
   score: number;
@@ -42,14 +43,17 @@ export async function buildRankingEntries(
     ]);
   }
 
-  const userMap = new Map<string, string>();
+  const userMap = new Map<string, LeagueUser>();
   for (const u of users) {
-    userMap.set(u.user_id, u.display_name);
+    userMap.set(u.user_id, u);
   }
 
   const ownerMap = new Map<number, string>();
+  const teamNameMap = new Map<number, string>();
   for (const r of rosters) {
-    ownerMap.set(r.roster_id, userMap.get(r.owner_id) ?? `Roster ${r.roster_id}`);
+    const u = userMap.get(r.owner_id);
+    ownerMap.set(r.roster_id, u?.display_name ?? `Roster ${r.roster_id}`);
+    teamNameMap.set(r.roster_id, u?.metadata?.team_name || u?.display_name || `Roster ${r.roster_id}`);
   }
 
   const recordMap = new Map<number, string>();
@@ -69,16 +73,22 @@ export async function buildRankingEntries(
     }
   }
 
-  const entries: TeamRankingEntry[] = current.teams.map((t) => ({
-    rosterId: t.rosterId,
-    rank: t.rank,
-    previousRank: previous ? (prevRankMap.get(t.rosterId) ?? null) : null,
-    ownerName: t.ownerName ?? ownerMap.get(t.rosterId) ?? `Roster ${t.rosterId}`,
-    record: t.record ?? recordMap.get(t.rosterId) ?? '—',
-    score: t.score ?? scoreMap.get(t.rosterId) ?? 0,
-    description: t.description,
-    teamNotes: notesByRosterId?.get(t.rosterId) ?? null,
-  }));
+  const entries: TeamRankingEntry[] = current.teams.map((t) => {
+    const storedName = t.ownerName;
+    const resolvedOwnerName = storedName ?? ownerMap.get(t.rosterId) ?? `Roster ${t.rosterId}`;
+    const resolvedTeamName = storedName ?? teamNameMap.get(t.rosterId) ?? resolvedOwnerName;
+    return {
+      rosterId: t.rosterId,
+      rank: t.rank,
+      previousRank: previous ? (prevRankMap.get(t.rosterId) ?? null) : null,
+      teamName: resolvedTeamName,
+      ownerName: resolvedOwnerName,
+      record: t.record ?? recordMap.get(t.rosterId) ?? '—',
+      score: t.score ?? scoreMap.get(t.rosterId) ?? 0,
+      description: t.description,
+      teamNotes: notesByRosterId?.get(t.rosterId) ?? null,
+    };
+  });
 
   entries.sort((a, b) => a.rank - b.rank);
 

@@ -5,6 +5,7 @@ import type { Matchup } from './sleeper';
 
 export interface EliminatedTeam {
   rosterId: number;
+  teamName: string;
   ownerName: string;
   week: number;
   score: number;
@@ -12,16 +13,17 @@ export interface EliminatedTeam {
 
 export interface DangerTeam {
   rosterId: number;
+  teamName: string;
   ownerName: string;
   score: number;
 }
 
 export interface SurvivorState {
-  remaining: Array<{ rosterId: number; ownerName: string }>;
+  remaining: Array<{ rosterId: number; teamName: string; ownerName: string }>;
   eliminated: EliminatedTeam[];
   lowestThisWeek: DangerTeam | null;
   secondLowestThisWeek: DangerTeam | null;
-  winner: { rosterId: number; ownerName: string } | null;
+  winner: { rosterId: number; teamName: string; ownerName: string } | null;
   currentWeek: number;
   isComplete: boolean;
 }
@@ -46,9 +48,15 @@ export async function computeSurvivorState(
     useMock ? Promise.resolve(mockUsers) : getLeagueUsers(leagueId),
   ]);
 
-  const userById = new Map(users.map((u) => [u.user_id, u.display_name]));
+  const userById = new Map(users.map((u) => [u.user_id, u]));
   const ownerName = new Map(
-    rosters.map((r) => [r.roster_id, userById.get(r.owner_id) ?? `Team ${r.roster_id}`]),
+    rosters.map((r) => [r.roster_id, userById.get(r.owner_id)?.display_name ?? `Team ${r.roster_id}`]),
+  );
+  const teamName = new Map(
+    rosters.map((r) => {
+      const u = userById.get(r.owner_id);
+      return [r.roster_id, u?.metadata?.team_name || u?.display_name || `Team ${r.roster_id}`];
+    }),
   );
 
   const remaining = new Set(rosters.map((r) => r.roster_id));
@@ -86,6 +94,7 @@ export async function computeSurvivorState(
       remaining.delete(lowestRosterId);
       eliminated.push({
         rosterId: lowestRosterId,
+        teamName: teamName.get(lowestRosterId) ?? `Team ${lowestRosterId}`,
         ownerName: ownerName.get(lowestRosterId) ?? `Team ${lowestRosterId}`,
         week,
         score: lowestScore,
@@ -96,11 +105,11 @@ export async function computeSurvivorState(
   if (remaining.size === 1 || currentWeek > totalTeams) {
     const [winnerId] = remaining;
     return {
-      remaining: [...remaining].map((id) => ({ rosterId: id, ownerName: ownerName.get(id) ?? `Team ${id}` })),
+      remaining: [...remaining].map((id) => ({ rosterId: id, teamName: teamName.get(id) ?? `Team ${id}`, ownerName: ownerName.get(id) ?? `Team ${id}` })),
       eliminated,
       lowestThisWeek: null,
       secondLowestThisWeek: null,
-      winner: { rosterId: winnerId, ownerName: ownerName.get(winnerId) ?? `Team ${winnerId}` },
+      winner: { rosterId: winnerId, teamName: teamName.get(winnerId) ?? `Team ${winnerId}`, ownerName: ownerName.get(winnerId) ?? `Team ${winnerId}` },
       currentWeek,
       isComplete: true,
     };
@@ -120,6 +129,7 @@ export async function computeSurvivorState(
   const lowestThisWeek: DangerTeam | null = remainingScores[0]
     ? {
         rosterId: remainingScores[0].roster_id,
+        teamName: teamName.get(remainingScores[0].roster_id) ?? `Team ${remainingScores[0].roster_id}`,
         ownerName: ownerName.get(remainingScores[0].roster_id) ?? `Team ${remainingScores[0].roster_id}`,
         score: remainingScores[0].points,
       }
@@ -128,12 +138,13 @@ export async function computeSurvivorState(
   const secondLowestThisWeek: DangerTeam | null = remainingScores[1]
     ? {
         rosterId: remainingScores[1].roster_id,
+        teamName: teamName.get(remainingScores[1].roster_id) ?? `Team ${remainingScores[1].roster_id}`,
         ownerName: ownerName.get(remainingScores[1].roster_id) ?? `Team ${remainingScores[1].roster_id}`,
         score: remainingScores[1].points,
       }
     : null;
 
-  const remainingList = [...remaining].map((id) => ({ rosterId: id, ownerName: ownerName.get(id) ?? `Team ${id}` }));
+  const remainingList = [...remaining].map((id) => ({ rosterId: id, teamName: teamName.get(id) ?? `Team ${id}`, ownerName: ownerName.get(id) ?? `Team ${id}` }));
 
   return {
     remaining: remainingList,
