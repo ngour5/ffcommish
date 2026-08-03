@@ -9,27 +9,14 @@ interface Props {
   backHref: string;
 }
 
+type ImportResult = { imported: number[]; warnings: string[]; sleeperNames: string[] };
+
 export default function SheetImporter({ leagueId, ownerNames, backHref }: Props) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
-  const [result, setResult] = useState<{ imported: number[]; warnings: string[] } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  function downloadTemplate() {
-    const rows = [
-      ['Week', 'Rank', 'Owner', 'Description'],
-      ...ownerNames.map((name, i) => ['1', String(i + 1), name, '']),
-    ];
-    const csv = rows.map((r) => r.map((cell) => (cell.includes(',') ? `"${cell}"` : cell)).join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `rankings-template.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
+  const [result, setResult] = useState<ImportResult | null>(null);
+  const [error, setError] = useState<{ message: string; sleeperNames?: string[] } | null>(null);
 
   async function handleUpload() {
     const file = fileRef.current?.files?.[0];
@@ -48,12 +35,13 @@ export default function SheetImporter({ leagueId, ownerNames, backHref }: Props)
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data.error ?? 'Import failed');
+        setError({ message: data.error ?? 'Import failed', sleeperNames: data.sleeperNames });
+        return;
       }
 
       setResult(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error');
+      setError({ message: err instanceof Error ? err.message : 'Unknown error' });
     } finally {
       setUploading(false);
     }
@@ -69,57 +57,58 @@ export default function SheetImporter({ leagueId, ownerNames, backHref }: Props)
 
       <h1 className="text-3xl font-bold text-green-400 tracking-tight mb-1">Import from Sheet</h1>
       <p className="text-gray-500 text-sm mb-8">
-        Export your Google Sheet as CSV and upload it here to populate weekly rankings.
+        Upload the season&apos;s Power Rankings Excel file. Each <span className="text-gray-300 font-mono">Week N</span> tab will be imported; other tabs are ignored.
       </p>
 
       {/* Format reference */}
       <div className="bg-gray-800 border border-gray-700 rounded-xl p-5 mb-6">
-        <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-3">Expected CSV format</p>
+        <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-3">Expected sheet format</p>
+        <div className="text-sm text-gray-400 mb-3">
+          Rows 1–3 are the title and header rows. Data starts at row 4:
+        </div>
         <div className="overflow-x-auto">
           <table className="text-sm w-full">
             <thead>
-              <tr className="text-gray-400">
-                <th className="text-left pr-6 pb-2 font-medium">Week</th>
-                <th className="text-left pr-6 pb-2 font-medium">Rank</th>
-                <th className="text-left pr-6 pb-2 font-medium">Owner</th>
-                <th className="text-left pb-2 font-medium">Description</th>
+              <tr className="text-gray-500 text-xs">
+                <th className="text-left pr-4 pb-2 font-medium">Col A — Rank</th>
+                <th className="text-left pr-4 pb-2 font-medium">Col B — Team</th>
+                <th className="text-left pr-4 pb-2 font-medium">Col C — Owner</th>
+                <th className="text-left pr-4 pb-2 font-medium">Col D — Record</th>
+                <th className="text-left pr-4 pb-2 font-medium">Col E — Score</th>
+                <th className="text-left pb-2 font-medium">Col F — Summary</th>
               </tr>
             </thead>
-            <tbody className="text-gray-300 font-mono">
+            <tbody className="text-gray-300 font-mono text-xs">
               <tr>
-                <td className="pr-6 py-1">2</td>
-                <td className="pr-6 py-1">1</td>
-                <td className="pr-6 py-1">{ownerNames[0] ?? 'Alice'}</td>
-                <td className="py-1">Best team in the league</td>
+                <td className="pr-4 py-1">1</td>
+                <td className="pr-4 py-1">Six ways to Sunday</td>
+                <td className="pr-4 py-1">{ownerNames[0] ?? 'Krishna Pola'}</td>
+                <td className="pr-4 py-1">3-0</td>
+                <td className="pr-4 py-1">159.78</td>
+                <td className="py-1 text-gray-500 italic">Starting off hot…</td>
               </tr>
               <tr>
-                <td className="pr-6 py-1">2</td>
-                <td className="pr-6 py-1">2</td>
-                <td className="pr-6 py-1">{ownerNames[1] ?? 'Bob'}</td>
-                <td className="py-1">Solid week</td>
-              </tr>
-              <tr className="text-gray-600">
-                <td className="pr-6 py-1">3</td>
-                <td className="pr-6 py-1">1</td>
-                <td className="pr-6 py-1">{ownerNames[1] ?? 'Bob'}</td>
-                <td className="py-1">Back on top</td>
+                <td className="pr-4 py-1">2 (+1)</td>
+                <td className="pr-4 py-1">MC⚡DC&apos;s Lug Nut</td>
+                <td className="pr-4 py-1">{ownerNames[1] ?? 'Jack Wolfard'}</td>
+                <td className="pr-4 py-1">2-1</td>
+                <td className="pr-4 py-1">132.44</td>
+                <td className="py-1 text-gray-500 italic">Climbing up…</td>
               </tr>
             </tbody>
           </table>
         </div>
         <p className="text-xs text-gray-500 mt-3">
-          Owner names must match Sleeper display names exactly (case-insensitive). Multiple weeks can be included in one file.
+          Rank movement like &ldquo;2 (+1)&rdquo; is handled automatically. Owner names in column C must match Sleeper display names (case-insensitive).
         </p>
       </div>
 
-      {/* Template download */}
+      {/* Sleeper names reference */}
       {ownerNames.length > 0 && (
-        <button
-          onClick={downloadTemplate}
-          className="mb-6 text-sm text-green-400 hover:text-green-300 underline underline-offset-2 transition-colors"
-        >
-          Download pre-filled template CSV
-        </button>
+        <div className="mb-6">
+          <p className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-2">Sleeper display names in this league</p>
+          <p className="text-sm text-gray-400 leading-relaxed">{ownerNames.join(', ')}</p>
+        </div>
       )}
 
       {/* Upload */}
@@ -127,7 +116,7 @@ export default function SheetImporter({ leagueId, ownerNames, backHref }: Props)
         <input
           ref={fileRef}
           type="file"
-          accept=".csv,text/csv"
+          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           className="block w-full text-sm text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-gray-700 file:text-gray-200 hover:file:bg-gray-600 file:cursor-pointer cursor-pointer"
         />
         <button
@@ -140,8 +129,16 @@ export default function SheetImporter({ leagueId, ownerNames, backHref }: Props)
       </div>
 
       {error && (
-        <div className="mt-5 bg-red-900/40 border border-red-700 text-red-300 px-4 py-3 rounded-lg text-sm">
-          {error}
+        <div className="mt-5 space-y-3">
+          <div className="bg-red-900/40 border border-red-700 text-red-300 px-4 py-3 rounded-lg text-sm">
+            {error.message}
+          </div>
+          {error.sleeperNames && error.sleeperNames.length > 0 && (
+            <div className="bg-gray-800 border border-gray-700 rounded-lg px-4 py-3 text-sm">
+              <p className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-1">Sleeper names to match against</p>
+              <p className="text-gray-400">{error.sleeperNames.join(', ')}</p>
+            </div>
+          )}
         </div>
       )}
 

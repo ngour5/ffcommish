@@ -1,45 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
+import * as XLSX from 'xlsx';
 import { isCommissioner } from '@/lib/auth';
 import { getRankings, saveRankings } from '@/lib/local-storage';
 import { getLeagueRosters, getLeagueUsers } from '@/lib/sleeper';
 import { USE_MOCK_DATA, mockRosters, mockUsers } from '@/lib/mock-data';
 
-function parseCSV(text: string): string[][] {
-  const result: string[][] = [];
-  const normalized = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-  let i = 0;
-
-  while (i < normalized.length) {
-    const row: string[] = [];
-
-    while (i < normalized.length && normalized[i] !== '\n') {
-      let cell = '';
-      if (normalized[i] === '"') {
-        i++;
-        while (i < normalized.length) {
-          if (normalized[i] === '"') {
-            if (normalized[i + 1] === '"') { cell += '"'; i += 2; }
-            else { i++; break; }
-          } else {
-            cell += normalized[i++];
-          }
-        }
-      } else {
-        while (i < normalized.length && normalized[i] !== ',' && normalized[i] !== '\n') {
-          cell += normalized[i++];
-        }
-      }
-      row.push(cell.trim());
-      if (i < normalized.length && normalized[i] === ',') i++;
-    }
-
-    if (i < normalized.length && normalized[i] === '\n') i++;
-    if (row.length > 0 && !(row.length === 1 && row[0] === '')) {
-      result.push(row);
-    }
-  }
-
-  return result;
+// Rank cell may be numeric (1) or text like "1 (+2)" or "1 (-1)"
+function parseRank(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const match = String(raw).match(/^(\d+)/);
+  return match ? parseInt(match[1], 10) : null;
 }
 
 export async function POST(req: NextRequest) {
@@ -55,66 +25,72 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'file and leagueId are required' }, { status: 400 });
   }
 
-  const text = await file.text();
-  const rows = parseCSV(text);
-  if (rows.length < 2) {
-    return NextResponse.json({ error: 'CSV must have a header row and at least one data row' }, { status: 400 });
-  }
-
-  const [header, ...dataRows] = rows;
-  const colIdx = (name: string) => header.findIndex((h) => h.toLowerCase() === name.toLowerCase());
-  const weekIdx = colIdx('week');
-  const rankIdx = colIdx('rank');
-  const ownerIdx = colIdx('owner');
-  const descIdx = colIdx('description');
-
-  if (weekIdx === -1 || rankIdx === -1 || ownerIdx === -1) {
-    return NextResponse.json(
-      { error: 'Header must contain Week, Rank, and Owner columns' },
-      { status: 400 },
-    );
-  }
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const wb = XLSX.read(buffer, { type: 'buffer', cellDates: false });
 
   const rosters = USE_MOCK_DATA ? mockRosters : await getLeagueRosters(leagueId);
   const users = USE_MOCK_DATA ? mockUsers : await getLeagueUsers(leagueId);
 
   const userById = new Map(users.map((u) => [u.user_id, u.display_name]));
   const nameToRosterId = new Map<string, number>();
+  const sleeperNames: string[] = [];
   for (const r of rosters) {
     const name = userById.get(r.owner_id);
-    if (name) nameToRosterId.set(name.toLowerCase(), r.roster_id);
+    if (name) {
+      nameToRosterId.set(name.toLowerCase(), r.roster_id);
+      sleeperNames.push(name);
+    }
   }
 
   type ParsedTeam = { rosterId: number; rank: number; description: string };
   const weekMap = new Map<number, ParsedTeam[]>();
   const warnings: string[] = [];
 
-  for (let rowNum = 0; rowNum < dataRows.length; rowNum++) {
-    const row = dataRows[rowNum];
-    const lineNum = rowNum + 2;
+  for (const sheetName of wb.SheetNames) {
+    // Only process "Week N" tabs
+    const weekMatch = sheetName.match(/^Week (\d+)$/i);
+    if (!weekMatch) continue;
+    const week = parseInt(weekMatch[1], 10);
 
-    const week = parseInt(row[weekIdx] ?? '', 10);
-    const rank = parseInt(row[rankIdx] ?? '', 10);
-    const ownerRaw = row[ownerIdx] ?? '';
-    const description = descIdx !== -1 ? (row[descIdx] ?? '') : '';
+    const ws = wb.Sheets[sheetName];
+    // header:1 gives raw arrays; defval fills empty cells with null
+    const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: null });
 
-    if (isNaN(week) || isNaN(rank) || !ownerRaw) {
-      warnings.push(`Row ${lineNum}: skipped — missing week, rank, or owner`);
-      continue;
+    // Row layout: 0=title, 1="Week N Power Rankings", 2=column headers, 3+=data
+    const teams: ParsedTeam[] = [];
+    for (let i = 3; i < rows.length; i++) {
+      const row = rows[i];
+      const rankRaw = row[0];  // Column A: Rank
+      const ownerRaw = row[2]; // Column C: Owner
+      const descRaw = row[5];  // Column F: Summary/Description
+
+      if (rankRaw === null && ownerRaw === null) continue; // blank row
+
+      const rank = parseRank(rankRaw);
+      const owner = typeof ownerRaw === 'string' ? ownerRaw.trim() : null;
+
+      if (!rank || !owner) {
+        warnings.push(`Week ${week}, row ${i + 1}: skipped — missing rank or owner`);
+        continue;
+      }
+
+      const rosterId = nameToRosterId.get(owner.toLowerCase());
+      if (rosterId === undefined) {
+        warnings.push(`Week ${week}, row ${i + 1}: owner "${owner}" not found in league — skipped`);
+        continue;
+      }
+
+      const description = typeof descRaw === 'string' ? descRaw.trim() : '';
+      teams.push({ rosterId, rank, description });
     }
 
-    const rosterId = nameToRosterId.get(ownerRaw.toLowerCase());
-    if (rosterId === undefined) {
-      warnings.push(`Row ${lineNum}: owner "${ownerRaw}" not found in league — skipped`);
-      continue;
+    if (teams.length > 0) {
+      weekMap.set(week, teams);
     }
-
-    if (!weekMap.has(week)) weekMap.set(week, []);
-    weekMap.get(week)!.push({ rosterId, rank, description });
   }
 
   if (weekMap.size === 0) {
-    return NextResponse.json({ error: 'No valid rows found', warnings }, { status: 400 });
+    return NextResponse.json({ error: 'No valid week data found', warnings, sleeperNames }, { status: 400 });
   }
 
   const now = new Date().toISOString();
@@ -132,6 +108,5 @@ export async function POST(req: NextRequest) {
   }
 
   imported.sort((a, b) => a - b);
-
-  return NextResponse.json({ imported, warnings });
+  return NextResponse.json({ imported, warnings, sleeperNames });
 }
