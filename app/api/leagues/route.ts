@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getUser, getUserLeagues } from '@/lib/sleeper';
 import { USE_MOCK_DATA, mockLeague, mockUsers } from '@/lib/mock-data';
+import { SEASON } from '@/lib/config';
 
 export async function GET(req: NextRequest) {
   const username = req.nextUrl.searchParams.get('username');
@@ -25,7 +26,7 @@ export async function GET(req: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: 'Sleeper user not found' }, { status: 404 });
     }
-    const leagues = await getUserLeagues(user.user_id, '2024');
+    const leagues = await getUserLeagues(user.user_id, SEASON);
     const leaguesWithFlag = leagues.map((league) => ({
       ...league,
       isCommissioner: league.commissioner_id === user.user_id,

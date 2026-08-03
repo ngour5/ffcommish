@@ -1,5 +1,6 @@
 import { getLeagueRosters, getLeagueUsers, getLeagueMatchups, getNFLState } from './sleeper';
 import { mockRosters, mockUsers, mockMatchups, mockNFLState } from './mock-data';
+import { SURVIVOR_FINAL_WEEK } from './config';
 import type { Matchup } from './sleeper';
 
 export interface EliminatedTeam {
@@ -30,9 +31,9 @@ export async function computeSurvivorState(
   totalTeams: number,
   useMock: boolean,
 ): Promise<SurvivorState> {
-  const currentWeek = useMock
-    ? mockNFLState.week
-    : (await getNFLState()).week;
+  const rawWeek = useMock ? mockNFLState.week : (await getNFLState()).week;
+  // week 0 means preseason / offseason — treat the configured season as fully complete
+  const currentWeek = rawWeek === 0 ? SURVIVOR_FINAL_WEEK + 1 : Math.min(rawWeek, SURVIVOR_FINAL_WEEK);
 
   const [rosters, users] = await Promise.all([
     useMock ? Promise.resolve(mockRosters) : getLeagueRosters(leagueId),

@@ -25,6 +25,7 @@ export default async function SurvivorPage({ params }: Props) {
   );
 
   if (state.isComplete && state.winner) {
+    const eliminatedDesc = [...state.eliminated].sort((a, b) => a.week - b.week).reverse();
     return (
       <main className="flex-1 flex flex-col items-center px-4 py-16">
         <div className="w-full max-w-2xl">
@@ -35,6 +36,19 @@ export default async function SurvivorPage({ params }: Props) {
             <p className="text-2xl font-bold text-white mb-1">{state.winner.ownerName}</p>
             <p className="text-gray-400 text-sm">Last team standing</p>
           </div>
+          {eliminatedDesc.length > 0 && (
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-3">Eliminated Teams</p>
+              <div>
+                {eliminatedDesc.map((t) => (
+                  <div key={t.rosterId} className="flex justify-between text-sm py-2 border-b border-gray-800">
+                    <span className="text-gray-300">Week {t.week} — {t.ownerName}</span>
+                    <span className="text-gray-500">{t.score.toFixed(2)} pts</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </main>
     );
@@ -82,7 +96,7 @@ export default async function SurvivorPage({ params }: Props) {
                   <span className="text-gray-300">
                     Week {t.week} — {t.ownerName}
                   </span>
-                  <span className="text-gray-500">{t.score} pts</span>
+                  <span className="text-gray-500">{t.score.toFixed(2)} pts</span>
                 </div>
               ))}
             </div>
