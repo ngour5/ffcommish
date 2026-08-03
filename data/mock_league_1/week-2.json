@@ -1,0 +1,19 @@
+{
+  "week": 2,
+  "teams": [
+    { "rosterId": 1, "rank": 1, "description": "CommishKing looking dominant after a 120-pt week. Roster depth is terrifying." },
+    { "rosterId": 3, "rank": 2, "description": "TouchdownTony sneaks into #2 with a balanced squad firing on all cylinders." },
+    { "rosterId": 5, "rank": 3, "description": "FantasyOracle lives up to the name — called a big week and delivered." },
+    { "rosterId": 4, "rank": 4, "description": "BlitzQueen wins close, but the bye-week situation looming on this roster." },
+    { "rosterId": 2, "rank": 5, "description": "GridironGuru has the studs but left serious points on the bench week 1." },
+    { "rosterId": 7, "rank": 6, "description": "RedZoneRach squeaks out a win — real-life red zone struggles showing in the box score." },
+    { "rosterId": 9, "rank": 7, "description": "PigskinPete drops a respectable 95 in a loss. Schedule does them no favors early." },
+    { "rosterId": 6, "rank": 8, "description": "EndZoneEvan had a rough opener but the talent is there. Bounce-back candidate." },
+    { "rosterId": 8, "rank": 9, "description": "SackMaster's WR corps underperformed badly. This isn't how the season was supposed to start." },
+    { "rosterId": 11, "rank": 10, "description": "SpiralSara riding a one-man show — when he's off, the whole squad tanks." },
+    { "rosterId": 10, "rank": 11, "description": "HailMaryHank lives up to the name — needs a miracle to turn this season around early." },
+    { "rosterId": 12, "rank": 12, "description": "FirstDownFred off to a rough start. 72 points doesn't cut it in this league." }
+  ],
+  "createdAt": "2024-09-10T12:00:00.000Z",
+  "updatedAt": "2024-09-10T12:00:00.000Z"
+}

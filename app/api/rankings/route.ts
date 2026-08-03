@@ -1,0 +1,28 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { isCommissioner } from '@/lib/auth';
+import { getRankings, saveRankings } from '@/lib/local-storage';
+
+export async function POST(req: NextRequest) {
+  if (!(await isCommissioner())) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const body = await req.json() as {
+    leagueId: string;
+    week: number;
+    teams: Array<{ rosterId: number; rank: number; description: string }>;
+  };
+
+  const { leagueId, week, teams } = body;
+  const now = new Date().toISOString();
+  const existing = getRankings(leagueId, week);
+
+  saveRankings(leagueId, week, {
+    week,
+    teams,
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+  });
+
+  return NextResponse.json({ ok: true });
+}

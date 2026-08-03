@@ -5,8 +5,9 @@ A web app for writing and sharing weekly fantasy football power rankings, synced
 ## What it does
 
 - Pulls your leagues from Sleeper automatically
-- Power Rankings: write weekly rankings with commentary; share a read-only view with leaguemates
+- Power Rankings: write weekly rankings with commentary; share a read-only view with leaguemates. Viewers can browse past weeks using the week tabs at the top of the rankings page. Commissioners can add new weeks, reorder teams with up/down controls, write descriptions for each team, and publish rankings.
 - Survivor: tracks weekly eliminations automatically
+- Writer's Notes: a collapsible reference panel on the commissioner edit page showing top/bottom starters, top bench player, and injury flags per team to assist with writing weekly blurbs
 
 ## Modes
 
