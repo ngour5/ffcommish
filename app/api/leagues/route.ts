@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getUser, getUserLeagues } from '@/lib/sleeper';
+import { getUser, getUserLeagues, getNFLState } from '@/lib/sleeper';
 import { USE_MOCK_DATA, mockLeague, mockUsers } from '@/lib/mock-data';
-import { SEASON } from '@/lib/config';
 
 export async function GET(req: NextRequest) {
   const username = req.nextUrl.searchParams.get('username');
@@ -22,11 +21,11 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const user = await getUser(username);
+    const [user, nflState] = await Promise.all([getUser(username), getNFLState()]);
     if (!user) {
       return NextResponse.json({ error: 'Sleeper user not found' }, { status: 404 });
     }
-    const leagues = await getUserLeagues(user.user_id, SEASON);
+    const leagues = await getUserLeagues(user.user_id, nflState.season);
     const leaguesWithFlag = leagues.map((league) => ({
       ...league,
       isCommissioner: league.commissioner_id === user.user_id,

@@ -5,20 +5,33 @@ import { computeSurvivorState } from '@/lib/survivor';
 
 interface Props {
   params: Promise<{ leagueId: string }>;
+  searchParams: Promise<{ rootLeagueId?: string }>;
 }
 
-export default async function SurvivorPage({ params }: Props) {
-  const { leagueId } = await params;
+export default async function SurvivorPage({ params, searchParams }: Props) {
+  const [{ leagueId }, { rootLeagueId }] = await Promise.all([params, searchParams]);
 
-  const totalTeams = USE_MOCK_DATA
-    ? mockLeague.total_rosters
-    : (await getLeague(leagueId)).total_rosters;
+  let totalTeams: number;
+  let leagueSeason: string | undefined;
 
-  const state = await computeSurvivorState(leagueId, totalTeams, USE_MOCK_DATA);
+  if (USE_MOCK_DATA) {
+    totalTeams = mockLeague.total_rosters;
+    leagueSeason = mockLeague.season;
+  } else {
+    const league = await getLeague(leagueId);
+    totalTeams = league.total_rosters;
+    leagueSeason = league.season;
+  }
+
+  const state = await computeSurvivorState(leagueId, totalTeams, USE_MOCK_DATA, leagueSeason);
+
+  const backHref = rootLeagueId
+    ? `/league/${leagueId}?rootLeagueId=${rootLeagueId}`
+    : `/league/${leagueId}`;
 
   const backLink = (
     <div className="mb-2">
-      <Link href={`/league/${leagueId}`} className="text-sm text-gray-500 hover:text-green-400 transition-colors">
+      <Link href={backHref} className="text-sm text-gray-500 hover:text-green-400 transition-colors">
         &larr; Back to League
       </Link>
     </div>

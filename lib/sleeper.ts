@@ -56,6 +56,27 @@ export interface League {
   status: string;
   commissioner_id: string;
   avatar: string | null;
+  previous_league_id: string | null;
+}
+
+export interface LeagueYearEntry {
+  season: string;
+  leagueId: string;
+}
+
+export async function getLeagueChain(leagueId: string): Promise<LeagueYearEntry[]> {
+  const chain: LeagueYearEntry[] = [];
+  let currentId: string | null = leagueId;
+  const visited = new Set<string>();
+
+  while (currentId && !visited.has(currentId)) {
+    visited.add(currentId);
+    const league = await getLeague(currentId);
+    chain.unshift({ season: league.season, leagueId: currentId });
+    currentId = league.previous_league_id;
+  }
+
+  return chain;
 }
 
 export interface Roster {
