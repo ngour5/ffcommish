@@ -1,0 +1,140 @@
+import { getLeagueRosters, getLeagueUsers, getLeagueMatchups, getNFLState } from './sleeper';
+import { mockRosters, mockUsers, mockMatchups, mockNFLState } from './mock-data';
+import type { Matchup } from './sleeper';
+
+export interface EliminatedTeam {
+  rosterId: number;
+  ownerName: string;
+  week: number;
+  score: number;
+}
+
+export interface DangerTeam {
+  rosterId: number;
+  ownerName: string;
+  score: number;
+}
+
+export interface SurvivorState {
+  remaining: Array<{ rosterId: number; ownerName: string }>;
+  eliminated: EliminatedTeam[];
+  lowestThisWeek: DangerTeam | null;
+  secondLowestThisWeek: DangerTeam | null;
+  winner: { rosterId: number; ownerName: string } | null;
+  currentWeek: number;
+  isComplete: boolean;
+}
+
+export async function computeSurvivorState(
+  leagueId: string,
+  totalTeams: number,
+  useMock: boolean,
+): Promise<SurvivorState> {
+  const currentWeek = useMock
+    ? mockNFLState.week
+    : (await getNFLState()).week;
+
+  const [rosters, users] = await Promise.all([
+    useMock ? Promise.resolve(mockRosters) : getLeagueRosters(leagueId),
+    useMock ? Promise.resolve(mockUsers) : getLeagueUsers(leagueId),
+  ]);
+
+  const userById = new Map(users.map((u) => [u.user_id, u.display_name]));
+  const ownerName = new Map(
+    rosters.map((r) => [r.roster_id, userById.get(r.owner_id) ?? `Team ${r.roster_id}`]),
+  );
+
+  const remaining = new Set(rosters.map((r) => r.roster_id));
+  const eliminated: EliminatedTeam[] = [];
+
+  const completedWeeks = Math.min(currentWeek - 1, totalTeams - 1);
+
+  let allHistoricalMatchups: Matchup[][] = [];
+  if (completedWeeks > 0) {
+    if (useMock) {
+      allHistoricalMatchups = Array.from({ length: completedWeeks }, (_, i) => mockMatchups[i + 1] ?? []);
+    } else {
+      allHistoricalMatchups = await Promise.all(
+        Array.from({ length: completedWeeks }, (_, i) => getLeagueMatchups(leagueId, i + 1)),
+      );
+    }
+  }
+
+  for (let i = 0; i < completedWeeks; i++) {
+    const week = i + 1;
+    const matchups = allHistoricalMatchups[i];
+
+    let lowestScore = Infinity;
+    let lowestRosterId = -1;
+
+    for (const m of matchups) {
+      if (!remaining.has(m.roster_id)) continue;
+      if (m.points < lowestScore) {
+        lowestScore = m.points;
+        lowestRosterId = m.roster_id;
+      }
+    }
+
+    if (lowestRosterId !== -1) {
+      remaining.delete(lowestRosterId);
+      eliminated.push({
+        rosterId: lowestRosterId,
+        ownerName: ownerName.get(lowestRosterId) ?? `Team ${lowestRosterId}`,
+        week,
+        score: lowestScore,
+      });
+    }
+  }
+
+  if (remaining.size === 1 || currentWeek > totalTeams) {
+    const [winnerId] = remaining;
+    return {
+      remaining: [...remaining].map((id) => ({ rosterId: id, ownerName: ownerName.get(id) ?? `Team ${id}` })),
+      eliminated,
+      lowestThisWeek: null,
+      secondLowestThisWeek: null,
+      winner: { rosterId: winnerId, ownerName: ownerName.get(winnerId) ?? `Team ${winnerId}` },
+      currentWeek,
+      isComplete: true,
+    };
+  }
+
+  let currentMatchups: Matchup[];
+  if (useMock) {
+    currentMatchups = mockMatchups[currentWeek] ?? [];
+  } else {
+    currentMatchups = await getLeagueMatchups(leagueId, currentWeek);
+  }
+
+  const remainingScores = currentMatchups
+    .filter((m) => remaining.has(m.roster_id))
+    .sort((a, b) => a.points - b.points);
+
+  const lowestThisWeek: DangerTeam | null = remainingScores[0]
+    ? {
+        rosterId: remainingScores[0].roster_id,
+        ownerName: ownerName.get(remainingScores[0].roster_id) ?? `Team ${remainingScores[0].roster_id}`,
+        score: remainingScores[0].points,
+      }
+    : null;
+
+  const secondLowestThisWeek: DangerTeam | null = remainingScores[1]
+    ? {
+        rosterId: remainingScores[1].roster_id,
+        ownerName: ownerName.get(remainingScores[1].roster_id) ?? `Team ${remainingScores[1].roster_id}`,
+        score: remainingScores[1].points,
+      }
+    : null;
+
+  const remainingList = [...remaining].map((id) => ({ rosterId: id, ownerName: ownerName.get(id) ?? `Team ${id}` }));
+
+  return {
+    remaining: remainingList,
+    eliminated,
+    lowestThisWeek,
+    secondLowestThisWeek,
+    winner: null,
+    currentWeek,
+    isComplete: false,
+  };
+}

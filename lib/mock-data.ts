@@ -138,11 +138,14 @@ function generateMatchups(week: number): Matchup[] {
   });
 }
 
+export { generateMatchups };
+
 export const mockMatchups: Record<number, Matchup[]> = {
   1: generateMatchups(1),
   2: generateMatchups(2),
   3: generateMatchups(3),
   4: generateMatchups(4),
+  5: generateMatchups(5),
 };
 
 export const mockNFLState: NFLState = {

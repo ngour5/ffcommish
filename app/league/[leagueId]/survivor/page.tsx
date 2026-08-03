@@ -1,4 +1,7 @@
 import Link from 'next/link';
+import { USE_MOCK_DATA, mockLeague } from '@/lib/mock-data';
+import { getLeague } from '@/lib/sleeper';
+import { computeSurvivorState } from '@/lib/survivor';
 
 interface Props {
   params: Promise<{ leagueId: string }>;
@@ -7,19 +10,91 @@ interface Props {
 export default async function SurvivorPage({ params }: Props) {
   const { leagueId } = await params;
 
+  const totalTeams = USE_MOCK_DATA
+    ? mockLeague.total_rosters
+    : (await getLeague(leagueId)).total_rosters;
+
+  const state = await computeSurvivorState(leagueId, totalTeams, USE_MOCK_DATA);
+
+  const backLink = (
+    <div className="mb-2">
+      <Link href={`/league/${leagueId}`} className="text-sm text-gray-500 hover:text-green-400 transition-colors">
+        &larr; Back to League
+      </Link>
+    </div>
+  );
+
+  if (state.isComplete && state.winner) {
+    return (
+      <main className="flex-1 flex flex-col items-center px-4 py-16">
+        <div className="w-full max-w-2xl">
+          {backLink}
+          <h1 className="text-3xl font-bold text-green-400 mb-8 tracking-tight">Survivor</h1>
+          <div className="bg-green-900/40 border-2 border-green-500 rounded-2xl p-6 text-center mb-8">
+            <p className="text-xs font-semibold uppercase tracking-widest text-green-400 mb-2">Winner</p>
+            <p className="text-2xl font-bold text-white mb-1">{state.winner.ownerName}</p>
+            <p className="text-gray-400 text-sm">Last team standing</p>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  const eliminatedSorted = [...state.eliminated].sort((a, b) => a.week - b.week);
+
+  const remainingExcludingAtRisk = state.lowestThisWeek
+    ? state.remaining.filter((t) => t.rosterId !== state.lowestThisWeek!.rosterId)
+    : state.remaining;
+
   return (
     <main className="flex-1 flex flex-col items-center px-4 py-16">
       <div className="w-full max-w-2xl">
-        <div className="mb-2">
-          <Link
-            href={`/league/${leagueId}`}
-            className="text-sm text-gray-500 hover:text-green-400 transition-colors"
-          >
-            &larr; Back to League
-          </Link>
+        {backLink}
+        <h1 className="text-3xl font-bold text-green-400 mb-1 tracking-tight">Survivor</h1>
+        <p className="text-gray-500 text-sm mb-6">Week {state.currentWeek}</p>
+
+        {state.lowestThisWeek ? (
+          <>
+            <div className="bg-red-900/40 border-2 border-red-500 rounded-2xl p-5 mb-4">
+              <p className="text-xs font-semibold uppercase tracking-widest text-red-400 mb-1">At Risk This Week</p>
+              <p className="text-xl font-bold text-white mb-1">{state.lowestThisWeek.ownerName}</p>
+              <p className="text-gray-300 text-sm">{state.lowestThisWeek.score} pts — currently lowest remaining</p>
+            </div>
+
+            {state.secondLowestThisWeek && (
+              <div className="bg-gray-800 border border-gray-600 rounded-xl p-4 mb-8">
+                <p className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-1">Next Closest</p>
+                <p className="text-base font-semibold text-white mb-0.5">{state.secondLowestThisWeek.ownerName}</p>
+                <p className="text-gray-400 text-sm">{state.secondLowestThisWeek.score} pts</p>
+              </div>
+            )}
+          </>
+        ) : (
+          <p className="text-gray-500 text-sm mb-8">Waiting for this week&apos;s scores...</p>
+        )}
+
+        {eliminatedSorted.length > 0 && (
+          <div className="mb-8">
+            <p className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-3">Eliminated Teams</p>
+            <div>
+              {[...eliminatedSorted].reverse().map((t) => (
+                <div key={t.rosterId} className="flex justify-between text-sm py-2 border-b border-gray-800">
+                  <span className="text-gray-300">
+                    Week {t.week} — {t.ownerName}
+                  </span>
+                  <span className="text-gray-500">{t.score} pts</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-3">Still Alive</p>
+          <p className="text-gray-300 text-sm leading-relaxed">
+            {remainingExcludingAtRisk.map((t) => t.ownerName).join(', ')}
+          </p>
         </div>
-        <h1 className="text-3xl font-bold text-green-400 mb-3 tracking-tight">Survivor</h1>
-        <p className="text-gray-500">Coming soon.</p>
       </div>
     </main>
   );
