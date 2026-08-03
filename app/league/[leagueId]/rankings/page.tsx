@@ -9,6 +9,7 @@ import WeekTabs from '@/components/rankings/WeekTabs';
 import TeamCard from '@/components/rankings/TeamCard';
 import RankingsEditor from '@/components/rankings/RankingsEditor';
 import WritersNotes from '@/components/rankings/WritersNotes';
+import ShareButton from '@/components/rankings/ShareButton';
 import type { WeekMeta } from '@/lib/local-storage';
 
 interface Props {
@@ -154,7 +155,10 @@ export default async function RankingsPage({ params, searchParams }: Props) {
           </Link>
         </div>
         <div className="flex items-center justify-between mb-5">
-          <h1 className="text-3xl font-bold text-green-400 tracking-tight">Power Rankings</h1>
+          <div className="flex items-center gap-3">
+            <h1 className="text-3xl font-bold text-green-400 tracking-tight">Power Rankings</h1>
+            <ShareButton />
+          </div>
           {commish && isCurrentSeason && (
             <div className="flex items-center gap-2">
               {weekIsVisible && (
