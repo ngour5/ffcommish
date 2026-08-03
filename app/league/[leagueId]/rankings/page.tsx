@@ -20,7 +20,7 @@ export default async function RankingsPage({ params, searchParams }: Props) {
   const parsedWeek = weekParam ? parseInt(weekParam, 10) : NaN;
   const selectedWeek = !isNaN(parsedWeek) ? parsedWeek : (latestWeek ?? 2);
 
-  const [entries] = await Promise.all([
+  const [entries, commish] = await Promise.all([
     buildRankingEntries(leagueId, selectedWeek, USE_MOCK_DATA),
     isCommissioner(),
   ]);
@@ -36,9 +36,24 @@ export default async function RankingsPage({ params, searchParams }: Props) {
             &larr; Back to League
           </Link>
         </div>
-        <h1 className="text-3xl font-bold text-green-400 mb-5 tracking-tight">Power Rankings</h1>
+        <div className="flex items-center justify-between mb-5">
+          <h1 className="text-3xl font-bold text-green-400 tracking-tight">Power Rankings</h1>
+          {commish && (
+            <Link
+              href={`/league/${leagueId}/rankings/edit`}
+              className="px-3 py-1.5 bg-gray-800 border border-gray-700 hover:border-green-500 text-sm text-gray-300 hover:text-green-400 rounded-lg transition-colors"
+            >
+              + New Week
+            </Link>
+          )}
+        </div>
         {rankedWeeks.length > 0 && (
-          <WeekTabs weeks={rankedWeeks} selectedWeek={selectedWeek} leagueId={leagueId} />
+          <WeekTabs
+            weeks={rankedWeeks}
+            selectedWeek={selectedWeek}
+            leagueId={leagueId}
+            commish={commish}
+          />
         )}
         {entries.length === 0 ? (
           <p className="text-gray-500">No rankings published for this week yet.</p>

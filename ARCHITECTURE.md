@@ -54,17 +54,21 @@ app/
   api/
     auth/route.ts               # POST = set commissioner cookie, DELETE = clear
     leagues/route.ts            # GET leagues for a Sleeper username
+    rankings/route.ts           # POST = save rankings for a week (commissioner only)
   league/[leagueId]/
     page.tsx                    # League hub (Power Rankings / Survivor)
-    rankings/page.tsx           # Power Rankings (stub → PR 3+4)
+    rankings/page.tsx           # Power Rankings viewer; shows + New Week button for commissioners
+    rankings/edit/page.tsx      # Commissioner editor: pre-populates from prior week, auth-guards server-side
     survivor/page.tsx           # Survivor (stub → PR 6)
 
 components/
   CommissionerLogin.tsx         # Password modal (client)
   CommissionerBadge.tsx         # "Commissioner mode" pill + logout (client)
   rankings/
-    WeekTabs.tsx                # Horizontal pill tabs for selecting a ranked week (client)
+    WeekTabs.tsx                # Horizontal pill tabs for selecting a ranked week (client); shows Edit link for commissioners
     TeamCard.tsx                # Single team row: rank, owner, record, score, delta, description
+    RankingsEditor.tsx          # Commissioner drag-free editor: up/down reorder, descriptions, publish (client)
+    WritersNotes.tsx            # Collapsible reference panel: top/bottom starters, bench, injuries per team (client)
 
 lib/
   sleeper.ts                    # Sleeper API client
@@ -73,6 +77,8 @@ lib/
   auth.ts                       # isCommissioner() server helper
   rankings.ts                   # buildRankingEntries(): joins local ranking JSON with
                                 #   Sleeper rosters/users/matchups into TeamRankingEntry[]
+  writers-notes.ts              # buildWritersNotes(): computes per-team top/bottom starters,
+                                #   top bench, and injury flags from matchup + player data
 
 data/                           # Auto-created; gitignored ranking JSON files
 ```

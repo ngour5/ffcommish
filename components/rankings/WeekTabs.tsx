@@ -1,14 +1,16 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 interface Props {
   weeks: number[];
   selectedWeek: number;
   leagueId: string;
+  commish?: boolean;
 }
 
-export default function WeekTabs({ weeks, selectedWeek, leagueId }: Props) {
+export default function WeekTabs({ weeks, selectedWeek, leagueId, commish }: Props) {
   const router = useRouter();
 
   return (
@@ -16,17 +18,27 @@ export default function WeekTabs({ weeks, selectedWeek, leagueId }: Props) {
       {weeks.map((week) => {
         const active = week === selectedWeek;
         return (
-          <button
-            key={week}
-            onClick={() => router.push(`/league/${leagueId}/rankings?week=${week}`)}
-            className={`flex-shrink-0 px-4 py-1.5 rounded-full text-sm font-medium transition-colors ${
-              active
-                ? 'bg-green-600 text-white'
-                : 'bg-gray-800 text-gray-400 hover:text-white'
-            }`}
-          >
-            Week {week}
-          </button>
+          <div key={week} className="flex items-center gap-1 flex-shrink-0">
+            <button
+              onClick={() => router.push(`/league/${leagueId}/rankings?week=${week}`)}
+              className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors ${
+                active
+                  ? 'bg-green-600 text-white'
+                  : 'bg-gray-800 text-gray-400 hover:text-white'
+              }`}
+            >
+              Week {week}
+            </button>
+            {active && commish && (
+              <Link
+                href={`/league/${leagueId}/rankings/edit?week=${week}`}
+                className="text-xs text-gray-500 hover:text-green-400 transition-colors px-1"
+                title="Edit this week"
+              >
+                ✎
+              </Link>
+            )}
+          </div>
         );
       })}
     </div>
