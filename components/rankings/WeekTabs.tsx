@@ -2,9 +2,10 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import type { WeekMeta } from '@/lib/local-storage';
 
 interface Props {
-  weeks: number[];
+  weeks: WeekMeta[];
   selectedWeek: number;
   leagueId: string;
   commish?: boolean;
@@ -19,9 +20,14 @@ export default function WeekTabs({ weeks, selectedWeek, leagueId, commish, rootL
     return rootLeagueId ? `${base}&rootLeagueId=${rootLeagueId}` : base;
   }
 
+  function editHref(week: number) {
+    const base = `/league/${leagueId}/rankings?week=${week}&mode=edit`;
+    return rootLeagueId ? `${base}&rootLeagueId=${rootLeagueId}` : base;
+  }
+
   return (
     <div className="flex gap-2 overflow-x-auto pb-1 mb-6">
-      {weeks.map((week) => {
+      {weeks.map(({ week, isDraft }) => {
         const active = week === selectedWeek;
         return (
           <div key={week} className="flex items-center gap-1 flex-shrink-0">
@@ -33,13 +39,14 @@ export default function WeekTabs({ weeks, selectedWeek, leagueId, commish, rootL
                   : 'bg-gray-800 text-gray-400 hover:text-white'
               }`}
             >
+              {isDraft && <span className="mr-1 opacity-70">✎</span>}
               Week {week}
             </button>
-            {active && commish && (
+            {commish && (
               <Link
-                href={`/league/${leagueId}/rankings/edit?week=${week}`}
-                className="text-xs text-gray-500 hover:text-green-400 transition-colors px-1"
-                title="Edit this week"
+                href={editHref(week)}
+                className="text-xs text-gray-600 hover:text-green-400 transition-colors px-1"
+                title={`Edit Week ${week}`}
               >
                 ✎
               </Link>

@@ -11,15 +11,17 @@ export async function POST(req: NextRequest) {
     leagueId: string;
     week: number;
     teams: Array<{ rosterId: number; rank: number; description: string }>;
+    isDraft?: boolean;
   };
 
-  const { leagueId, week, teams } = body;
+  const { leagueId, week, teams, isDraft } = body;
   const now = new Date().toISOString();
   const existing = getRankings(leagueId, week);
 
   saveRankings(leagueId, week, {
     week,
     teams,
+    isDraft: isDraft ?? false,
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
   });

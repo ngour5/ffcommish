@@ -15,25 +15,22 @@ interface Props {
   leagueId: string;
   week: number;
   initialTeams: TeamItem[];
+  viewHref: string;
 }
 
 function DeltaBadge({ rank, previousRank }: { rank: number; previousRank: number | null }) {
   if (previousRank === null) return null;
   const delta = previousRank - rank;
-  if (delta > 0) {
-    return <span className="text-xs font-medium text-green-400">&#9650; {delta}</span>;
-  }
-  if (delta < 0) {
-    return <span className="text-xs font-medium text-red-400">&#9660; {Math.abs(delta)}</span>;
-  }
+  if (delta > 0) return <span className="text-xs font-medium text-green-400">&#9650; {delta}</span>;
+  if (delta < 0) return <span className="text-xs font-medium text-red-400">&#9660; {Math.abs(delta)}</span>;
   return <span className="text-xs font-medium text-gray-500">&#8212;</span>;
 }
 
-export default function RankingsEditor({ leagueId, week, initialTeams }: Props) {
+export default function RankingsEditor({ leagueId, week, initialTeams, viewHref }: Props) {
   const router = useRouter();
   const [teams, setTeams] = useState<TeamItem[]>(initialTeams);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [status, setStatus] = useState<'idle' | 'draft-saved' | 'published'>('idle');
   const [error, setError] = useState<string | null>(null);
 
   function moveUp(index: number) {
@@ -62,7 +59,7 @@ export default function RankingsEditor({ leagueId, week, initialTeams }: Props) 
     });
   }
 
-  async function handlePublish() {
+  async function save(isDraft: boolean) {
     setSaving(true);
     setError(null);
     try {
@@ -72,6 +69,7 @@ export default function RankingsEditor({ leagueId, week, initialTeams }: Props) 
         body: JSON.stringify({
           leagueId,
           week,
+          isDraft,
           teams: teams.map((t, i) => ({ rosterId: t.rosterId, rank: i + 1, description: t.description })),
         }),
       });
@@ -79,10 +77,12 @@ export default function RankingsEditor({ leagueId, week, initialTeams }: Props) 
         const data = await res.json().catch(() => ({}));
         throw new Error((data as { error?: string }).error ?? 'Failed to save');
       }
-      setSaved(true);
-      setTimeout(() => {
-        router.push(`/league/${leagueId}/rankings?week=${week}`);
-      }, 800);
+      if (isDraft) {
+        setStatus('draft-saved');
+      } else {
+        setStatus('published');
+        setTimeout(() => router.push(viewHref), 800);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error');
     } finally {
@@ -95,27 +95,31 @@ export default function RankingsEditor({ leagueId, week, initialTeams }: Props) 
       <div className="flex items-start justify-between mb-1">
         <div>
           <h1 className="text-3xl font-bold text-green-400 tracking-tight">Week {week} Rankings</h1>
-          <p className="text-sm text-gray-500 mt-1">Commissioner Draft</p>
+          <p className="text-sm text-gray-500 mt-1">Draft</p>
         </div>
-        <button
-          onClick={handlePublish}
-          disabled={saving || saved}
-          className="mt-1 px-4 py-2 bg-green-600 hover:bg-green-500 disabled:opacity-50 text-white font-medium rounded-lg text-sm transition-colors"
-        >
-          {saved ? 'Saved!' : saving ? 'Saving…' : 'Publish Rankings'}
-        </button>
+        <div className="flex items-center gap-2 mt-1">
+          <button
+            onClick={() => save(true)}
+            disabled={saving}
+            className="px-4 py-2 bg-gray-700 hover:bg-gray-600 disabled:opacity-50 text-gray-200 font-medium rounded-lg text-sm transition-colors"
+          >
+            {status === 'draft-saved' ? 'Draft saved!' : saving ? 'Saving…' : 'Save draft'}
+          </button>
+          <button
+            onClick={() => save(false)}
+            disabled={saving || status === 'published'}
+            className="px-4 py-2 bg-green-600 hover:bg-green-500 disabled:opacity-50 text-white font-medium rounded-lg text-sm transition-colors"
+          >
+            {status === 'published' ? 'Published!' : saving ? 'Saving…' : 'Publish'}
+          </button>
+        </div>
       </div>
 
-      {error && (
-        <p className="mt-2 text-sm text-red-400">{error}</p>
-      )}
+      {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
 
       <div className="flex flex-col gap-3 mt-6">
         {teams.map((team, index) => (
-          <div
-            key={team.rosterId}
-            className="bg-gray-800 border border-gray-700 rounded-xl px-4 py-3"
-          >
+          <div key={team.rosterId} className="bg-gray-800 border border-gray-700 rounded-xl px-4 py-3">
             <div className="flex items-center gap-3">
               <div className="flex flex-col gap-1">
                 <button

@@ -97,6 +97,7 @@ export interface LeagueUser {
   display_name: string;
   avatar: string | null;
   is_owner: boolean;
+  metadata?: { team_name?: string };
 }
 
 export interface Matchup {

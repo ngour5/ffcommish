@@ -22,6 +22,7 @@ type ParsedTeam = {
   rosterId: number;
   rank: number;
   description: string;
+  teamName?: string;
   ownerName: string;
   record?: string;
   score?: number;
@@ -37,6 +38,7 @@ function extractTeams(
   colDesc: number,
   colRecord = -1,
   colScore = -1,
+  colTeam = -1,
 ): ParsedTeam[] {
   const teams: ParsedTeam[] = [];
 
@@ -47,6 +49,7 @@ function extractTeams(
     const descRaw = colDesc >= 0 ? (row[colDesc] ?? null) : null;
     const recordRaw = colRecord >= 0 ? (row[colRecord] ?? null) : null;
     const scoreRaw = colScore >= 0 ? (row[colScore] ?? null) : null;
+    const teamRaw = colTeam >= 0 ? (row[colTeam] ?? null) : null;
 
     if (rankRaw === null && ownerRaw === null) continue;
 
@@ -60,11 +63,13 @@ function extractTeams(
 
     const record = typeof recordRaw === 'string' && recordRaw.trim() ? recordRaw.trim() : undefined;
     const score = typeof scoreRaw === 'number' && isFinite(scoreRaw) ? scoreRaw : undefined;
+    const teamName = typeof teamRaw === 'string' && teamRaw.trim() ? teamRaw.trim() : undefined;
 
     teams.push({
       rosterId: nameToSyntheticId(ownerName),
       rank,
       description: typeof descRaw === 'string' ? descRaw.trim() : '',
+      ...(teamName !== undefined && { teamName }),
       ownerName,
       ...(record !== undefined && { record }),
       ...(score !== undefined && { score }),
@@ -88,7 +93,7 @@ function parseXlsx(buffer: Buffer, warnings: string[]): Map<number, ParsedTeam[]
 
     // Row layout: 0=title, 1="Week N Power Rankings", 2=headers, 3+=data
     // Columns: A(0)=Rank, B(1)=Team, C(2)=Owner, D(3)=Record, E(4)=Score, F(5)=Summary
-    const teams = extractTeams(rows, `Week ${week}`, warnings, 3, 0, 2, 5, 3, 4);
+    const teams = extractTeams(rows, `Week ${week}`, warnings, 3, 0, 2, 5, 3, 4, 1);
     if (teams.length > 0) weekMap.set(week, teams);
   }
 
@@ -137,6 +142,7 @@ function parseCSV(text: string, warnings: string[]): Map<number, ParsedTeam[]> {
   const descIdx = colIdx('description');
   const recordIdx = colIdx('record');
   const scoreIdx = colIdx('score');
+  const teamIdx = ['team name', 'teamname', 'team'].reduce((found, name) => found !== -1 ? found : colIdx(name), -1);
 
   if (weekIdx === -1 || rankIdx === -1 || ownerIdx === -1) return weekMap;
 
@@ -152,11 +158,12 @@ function parseCSV(text: string, warnings: string[]): Map<number, ParsedTeam[]> {
     if (descIdx !== -1) positional[descIdx] = row[descIdx];
     if (recordIdx !== -1) positional[recordIdx] = row[recordIdx];
     if (scoreIdx !== -1) positional[scoreIdx] = Number(row[scoreIdx]);
+    if (teamIdx !== -1) positional[teamIdx] = row[teamIdx];
     byWeek.get(week)!.push(positional);
   }
 
   for (const [week, rows] of byWeek) {
-    const teams = extractTeams(rows, `Week ${week}`, warnings, 0, rankIdx, ownerIdx, descIdx, recordIdx, scoreIdx);
+    const teams = extractTeams(rows, `Week ${week}`, warnings, 0, rankIdx, ownerIdx, descIdx, recordIdx, scoreIdx, teamIdx);
     if (teams.length > 0) weekMap.set(week, teams);
   }
 
