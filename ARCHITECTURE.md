@@ -77,6 +77,10 @@ lib/
   auth.ts                       # isCommissioner() server helper
   rankings.ts                   # buildRankingEntries(): joins local ranking JSON with
                                 #   Sleeper rosters/users/matchups into TeamRankingEntry[]
+  survivor.ts                   # computeSurvivorState(): derives full survivor pool state
+                                #   from historical matchup data with no manual input — fetches
+                                #   completed weeks sequentially, eliminates the lowest-scoring
+                                #   remaining team each week, and identifies the live danger team
   writers-notes.ts              # buildWritersNotes(): computes per-team top/bottom starters,
                                 #   top bench, and injury flags from matchup + player data
 
