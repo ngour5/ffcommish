@@ -67,7 +67,7 @@ export default function WeekTabs({ weeks, selectedWeek, leagueId, rootLeagueId }
         </div>
       )}
 
-      <div ref={scrollRef} className="flex gap-2 overflow-x-auto pb-1 scroll-smooth" style={{ scrollbarWidth: 'none' }}>
+      <div ref={scrollRef} className="hide-scrollbar flex gap-2 overflow-x-auto pb-1 scroll-smooth">
         {weeks.map(({ week, isDraft }) => {
           const active = week === selectedWeek;
           return (

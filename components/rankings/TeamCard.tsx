@@ -8,10 +8,9 @@ interface Props {
 function DeltaBadge({ rank, previousRank }: { rank: number; previousRank: number | null }) {
   if (previousRank === null) return null;
   const delta = previousRank - rank;
-  const style = { animation: 'delta-in 0.35s ease-out both' };
-  if (delta > 0) return <span style={style} className="text-xs font-semibold text-green-400">&#9650; {delta}</span>;
-  if (delta < 0) return <span style={style} className="text-xs font-semibold text-red-400">&#9660; {Math.abs(delta)}</span>;
-  return <span style={style} className="text-xs font-medium text-gray-500">&#8212;</span>;
+  if (delta > 0) return <span className="delta-in text-xs font-semibold text-green-400">&#9650; {delta}</span>;
+  if (delta < 0) return <span className="delta-in text-xs font-semibold text-red-400">&#9660; {Math.abs(delta)}</span>;
+  return <span className="delta-in text-xs font-medium text-gray-500">&#8212;</span>;
 }
 
 function PlayerPill({ p }: { p: PlayerNote }) {
