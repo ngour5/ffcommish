@@ -71,8 +71,8 @@ export async function buildRankingEntries(
     rank: t.rank,
     previousRank: previous ? (prevRankMap.get(t.rosterId) ?? null) : null,
     ownerName: t.ownerName ?? ownerMap.get(t.rosterId) ?? `Roster ${t.rosterId}`,
-    record: recordMap.get(t.rosterId) ?? '—',
-    score: scoreMap.get(t.rosterId) ?? 0,
+    record: t.record ?? recordMap.get(t.rosterId) ?? '—',
+    score: t.score ?? scoreMap.get(t.rosterId) ?? 0,
     description: t.description,
   }));
 

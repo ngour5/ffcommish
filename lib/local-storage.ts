@@ -3,7 +3,7 @@ import path from 'path';
 
 export interface RankingData {
   week: number;
-  teams: Array<{ rosterId: number; rank: number; description: string; ownerName?: string }>;
+  teams: Array<{ rosterId: number; rank: number; description: string; ownerName?: string; record?: string; score?: number }>;
   createdAt: string;
   updatedAt: string;
 }
