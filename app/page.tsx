@@ -52,7 +52,7 @@ export default function HomePage() {
   const memberLeagues = leagues?.filter((l) => !l.isCommissioner) ?? [];
 
   return (
-    <main className="flex-1 flex flex-col items-center px-4 py-16">
+    <div className="flex-1 flex flex-col items-center px-4 py-16">
       {USE_MOCK_DATA && (
         <div className="w-full max-w-xl mb-6 bg-yellow-900/40 border border-yellow-600/50 text-yellow-300 text-sm px-4 py-2 rounded-lg text-center">
           Test Mode — using mock data
@@ -116,7 +116,7 @@ export default function HomePage() {
           </section>
         )}
       </div>
-    </main>
+    </div>
   );
 }
 

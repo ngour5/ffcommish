@@ -14,7 +14,7 @@ export function getUser(username: string) {
     username: string;
     display_name: string;
     avatar: string | null;
-  }>(`/user/${username}`);
+  } | null>(`/user/${username}`);
 }
 
 export function getUserLeagues(userId: string, season: string) {
