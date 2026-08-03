@@ -35,7 +35,10 @@ Sleeper API
 
 Local JSON files (data/)
     │
-    └── lib/local-storage.ts (server-only read/write)
+    ├── lib/local-storage.ts (server-only read/write)
+    │
+    └── lib/rankings.ts (assembles TeamRankingEntry[] by joining local JSON
+                         rankings with Sleeper roster/user/matchup data)
 ```
 
 ## Mock data
@@ -59,12 +62,17 @@ app/
 components/
   CommissionerLogin.tsx         # Password modal (client)
   CommissionerBadge.tsx         # "Commissioner mode" pill + logout (client)
+  rankings/
+    WeekTabs.tsx                # Horizontal pill tabs for selecting a ranked week (client)
+    TeamCard.tsx                # Single team row: rank, owner, record, score, delta, description
 
 lib/
   sleeper.ts                    # Sleeper API client
   mock-data.ts                  # Test fixtures
   local-storage.ts              # fs-based ranking storage (server-only)
   auth.ts                       # isCommissioner() server helper
+  rankings.ts                   # buildRankingEntries(): joins local ranking JSON with
+                                #   Sleeper rosters/users/matchups into TeamRankingEntry[]
 
 data/                           # Auto-created; gitignored ranking JSON files
 ```
