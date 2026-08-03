@@ -1,0 +1,19 @@
+{
+  "week": 3,
+  "teams": [
+    { "rosterId": 1, "rank": 1, "description": "CommishKing stays at #1. Two weeks in and nobody is touching this roster." },
+    { "rosterId": 3, "rank": 2, "description": "TouchdownTony holds firm — back-to-back 115+ point weeks is no fluke." },
+    { "rosterId": 2, "rank": 3, "description": "GridironGuru climbs two spots after finally unleashing that bench. Watch out." },
+    { "rosterId": 5, "rank": 4, "description": "FantasyOracle slips to 4 after a quiet week 2. Still a dangerous team top to bottom." },
+    { "rosterId": 7, "rank": 5, "description": "RedZoneRach surges up a spot — the WR2 finally showed up and it changed everything." },
+    { "rosterId": 4, "rank": 6, "description": "BlitzQueen drops two spots. Bye weeks hit hard and the schedule isn't getting easier." },
+    { "rosterId": 6, "rank": 7, "description": "EndZoneEvan climbs one after the predicted bounce-back. Trending in the right direction." },
+    { "rosterId": 9, "rank": 8, "description": "PigskinPete slides a spot — still losing close ones. Needs to find that extra five points." },
+    { "rosterId": 8, "rank": 9, "description": "SackMaster holds steady at 9. Ceiling is high but the floor is a problem." },
+    { "rosterId": 10, "rank": 10, "description": "HailMaryHank moves up one. A 79-point week isn't great but it was enough to climb." },
+    { "rosterId": 12, "rank": 11, "description": "FirstDownFred showing some life after a better week 2. Still in the basement, but not locked in." },
+    { "rosterId": 11, "rank": 12, "description": "SpiralSara falls to 12 — the one-man show had an off week and there's no safety net." }
+  ],
+  "createdAt": "2024-09-17T12:00:00.000Z",
+  "updatedAt": "2024-09-17T12:00:00.000Z"
+}
