@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { isCommissioner } from '@/lib/auth';
 
 interface Props {
   params: Promise<{ leagueId: string }>;
@@ -6,9 +7,10 @@ interface Props {
 
 export default async function LeaguePage({ params }: Props) {
   const { leagueId } = await params;
+  const commish = await isCommissioner();
 
   return (
-    <main className="flex-1 flex flex-col items-center px-4 py-16">
+    <div className="flex-1 flex flex-col items-center px-4 py-16">
       <div className="w-full max-w-2xl">
         <div className="mb-2">
           <Link href="/" className="text-sm text-gray-500 hover:text-green-400 transition-colors">
@@ -16,7 +18,14 @@ export default async function LeaguePage({ params }: Props) {
           </Link>
         </div>
 
-        <h1 className="text-3xl font-bold text-green-400 mb-1 tracking-tight">League Hub</h1>
+        <div className="flex items-center gap-3 mb-1">
+          <h1 className="text-3xl font-bold text-green-400 tracking-tight">League Hub</h1>
+          {commish && (
+            <span className="text-xs font-semibold text-green-400 bg-green-500/10 border border-green-500/30 px-2 py-0.5 rounded-md">
+              Commissioner
+            </span>
+          )}
+        </div>
         <p className="text-gray-500 text-sm mb-10 font-mono">{leagueId}</p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -47,6 +56,6 @@ export default async function LeaguePage({ params }: Props) {
           </Link>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

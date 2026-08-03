@@ -22,6 +22,9 @@ export async function GET(req: NextRequest) {
 
   try {
     const user = await getUser(username);
+    if (!user) {
+      return NextResponse.json({ error: 'Sleeper user not found' }, { status: 404 });
+    }
     const leagues = await getUserLeagues(user.user_id, '2024');
     const leaguesWithFlag = leagues.map((league) => ({
       ...league,
