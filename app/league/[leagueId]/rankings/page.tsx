@@ -2,13 +2,12 @@ import Link from 'next/link';
 import { getAllRankedWeeks, getRankings } from '@/lib/local-storage';
 import { buildRankingEntries } from '@/lib/rankings';
 import { buildWritersNotes } from '@/lib/writers-notes';
-import { USE_MOCK_DATA, mockLeague, mockRosters, mockUsers } from '@/lib/mock-data';
+import { USE_MOCK_DATA, mockLeague, mockRosters, mockUsers, mockMatchups } from '@/lib/mock-data';
 import { isLeagueCommissioner } from '@/lib/auth';
-import { getLeagueRosters, getLeagueUsers } from '@/lib/sleeper';
+import { getLeagueRosters, getLeagueUsers, getLeagueMatchups } from '@/lib/sleeper';
 import WeekTabs from '@/components/rankings/WeekTabs';
 import TeamCard from '@/components/rankings/TeamCard';
 import RankingsEditor from '@/components/rankings/RankingsEditor';
-import WritersNotes from '@/components/rankings/WritersNotes';
 import CommissionerMenu from '@/components/rankings/CommissionerMenu';
 import type { WeekMeta } from '@/lib/local-storage';
 
@@ -54,16 +53,28 @@ export default async function RankingsPage({ params, searchParams }: Props) {
   if (editMode) {
     let rosters: Awaited<ReturnType<typeof getLeagueRosters>>;
     let users: Awaited<ReturnType<typeof getLeagueUsers>>;
+    let prevMatchups: Awaited<ReturnType<typeof getLeagueMatchups>>;
 
     if (USE_MOCK_DATA) {
       rosters = mockRosters;
       users = mockUsers;
+      prevMatchups = mockMatchups[selectedWeek - 1] ?? [];
     } else {
-      [rosters, users] = await Promise.all([getLeagueRosters(leagueId), getLeagueUsers(leagueId)]);
+      [rosters, users, prevMatchups] = await Promise.all([
+        getLeagueRosters(leagueId),
+        getLeagueUsers(leagueId),
+        getLeagueMatchups(leagueId, selectedWeek - 1).catch(() => []),
+      ]);
     }
 
-    const userMap = new Map(users.map((u) => [u.user_id, u.display_name]));
-    const ownerMap = new Map(rosters.map((r) => [r.roster_id, userMap.get(r.owner_id) ?? `Roster ${r.roster_id}`]));
+    const userMap = new Map(users.map((u) => [u.user_id, u]));
+    const ownerMap = new Map(rosters.map((r) => [r.roster_id, userMap.get(r.owner_id)?.display_name ?? `Roster ${r.roster_id}`]));
+    const teamNameMap = new Map(rosters.map((r) => {
+      const u = userMap.get(r.owner_id);
+      return [r.roster_id, u?.metadata?.team_name || u?.display_name || `Roster ${r.roster_id}`];
+    }));
+    const recordMap = new Map(rosters.map((r) => [r.roster_id, `${r.settings.wins}-${r.settings.losses}`]));
+    const scoreMap = new Map(prevMatchups.map((m) => [m.roster_id, m.points]));
 
     const previousData = getRankings(leagueId, selectedWeek - 1);
     const draftData = getRankings(leagueId, selectedWeek);
@@ -73,40 +84,45 @@ export default async function RankingsPage({ params, searchParams }: Props) {
       for (const t of previousData.teams) prevRankMap.set(t.rosterId, t.rank);
     }
 
-    type TeamItem = { rosterId: number; ownerName: string; rank: number; description: string; previousRank: number | null };
-    let initialTeams: TeamItem[];
+    type TeamItem = {
+      rosterId: number;
+      teamName: string;
+      ownerName: string;
+      record: string;
+      score: number;
+      rank: number;
+      description: string;
+      previousRank: number | null;
+    };
+    function buildTeam(rosterId: number, rank: number, description: string, previousRank: number | null, storedTeamName?: string): TeamItem {
+      const ownerName = ownerMap.get(rosterId) ?? `Roster ${rosterId}`;
+      return {
+        rosterId,
+        teamName: storedTeamName ?? teamNameMap.get(rosterId) ?? ownerName,
+        ownerName,
+        record: recordMap.get(rosterId) ?? '—',
+        score: scoreMap.get(rosterId) ?? 0,
+        rank,
+        description,
+        previousRank,
+      };
+    }
 
+    let initialTeams: TeamItem[];
     if (draftData) {
       initialTeams = [...draftData.teams]
         .sort((a, b) => a.rank - b.rank)
-        .map((t) => ({
-          rosterId: t.rosterId,
-          ownerName: ownerMap.get(t.rosterId) ?? `Roster ${t.rosterId}`,
-          rank: t.rank,
-          description: t.description,
-          previousRank: prevRankMap.get(t.rosterId) ?? null,
-        }));
+        .map((t) => buildTeam(t.rosterId, t.rank, t.description, prevRankMap.get(t.rosterId) ?? null, t.teamName));
     } else if (previousData) {
       initialTeams = [...previousData.teams]
         .sort((a, b) => a.rank - b.rank)
-        .map((t, i) => ({
-          rosterId: t.rosterId,
-          ownerName: ownerMap.get(t.rosterId) ?? `Roster ${t.rosterId}`,
-          rank: i + 1,
-          description: '',
-          previousRank: t.rank,
-        }));
+        .map((t, i) => buildTeam(t.rosterId, i + 1, '', t.rank, t.teamName));
     } else {
-      initialTeams = rosters.map((r, i) => ({
-        rosterId: r.roster_id,
-        ownerName: ownerMap.get(r.roster_id) ?? `Roster ${r.roster_id}`,
-        rank: i + 1,
-        description: '',
-        previousRank: null,
-      }));
+      initialTeams = rosters.map((r, i) => buildTeam(r.roster_id, i + 1, '', null));
     }
 
     const writersNotes = await buildWritersNotes(leagueId, selectedWeek - 1, USE_MOCK_DATA);
+    const notesByRosterId = Object.fromEntries(writersNotes.map((n) => [n.rosterId, n]));
 
     const isAlreadyPublished = draftData !== null && draftData.isDraft === false;
 
@@ -128,10 +144,14 @@ export default async function RankingsPage({ params, searchParams }: Props) {
             leagueId={leagueId}
             rootLeagueId={rootLeagueId}
           />
-          <RankingsEditor leagueId={leagueId} week={selectedWeek} initialTeams={initialTeams} viewHref={viewHref} isAlreadyPublished={isAlreadyPublished} />
-          <div className="mt-8">
-            <WritersNotes notes={writersNotes} />
-          </div>
+          <RankingsEditor
+            leagueId={leagueId}
+            week={selectedWeek}
+            initialTeams={initialTeams}
+            notesByRosterId={notesByRosterId}
+            viewHref={viewHref}
+            isAlreadyPublished={isAlreadyPublished}
+          />
         </div>
       </main>
     );
