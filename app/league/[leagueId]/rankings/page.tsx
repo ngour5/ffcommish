@@ -41,13 +41,23 @@ export default async function RankingsPage({ params, searchParams }: Props) {
         </div>
         <div className="flex items-center justify-between mb-5">
           <h1 className="text-3xl font-bold text-green-400 tracking-tight">Power Rankings</h1>
-          {commish && isCurrentSeason && (
-            <Link
-              href={`/league/${leagueId}/rankings/edit`}
-              className="px-3 py-1.5 bg-gray-800 border border-gray-700 hover:border-green-500 text-sm text-gray-300 hover:text-green-400 rounded-lg transition-colors"
-            >
-              + New Week
-            </Link>
+          {commish && (
+            <div className="flex items-center gap-2">
+              {isCurrentSeason && (
+                <Link
+                  href={`/league/${leagueId}/rankings/edit`}
+                  className="px-3 py-1.5 bg-gray-800 border border-gray-700 hover:border-green-500 text-sm text-gray-300 hover:text-green-400 rounded-lg transition-colors"
+                >
+                  + New Week
+                </Link>
+              )}
+              <Link
+                href={`/league/${leagueId}/rankings/import${rootLeagueId ? `?rootLeagueId=${rootLeagueId}` : ''}`}
+                className="px-3 py-1.5 bg-gray-800 border border-gray-700 hover:border-green-500 text-sm text-gray-300 hover:text-green-400 rounded-lg transition-colors"
+              >
+                Import from Sheet
+              </Link>
+            </div>
           )}
         </div>
         {rankedWeeks.length > 0 && (
