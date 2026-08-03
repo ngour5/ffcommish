@@ -10,21 +10,22 @@ export const mockLeague: League = {
   status: 'in_season',
   commissioner_id: 'user_1',
   avatar: null,
+  previous_league_id: null,
 };
 
 export const mockUsers: LeagueUser[] = [
-  { user_id: 'user_1', username: 'commish_king', display_name: 'CommishKing', avatar: null, is_owner: true },
-  { user_id: 'user_2', username: 'gridiron_guru', display_name: 'GridironGuru', avatar: null, is_owner: false },
-  { user_id: 'user_3', username: 'touchdown_tony', display_name: 'TouchdownTony', avatar: null, is_owner: false },
-  { user_id: 'user_4', username: 'blitz_queen', display_name: 'BlitzQueen', avatar: null, is_owner: false },
-  { user_id: 'user_5', username: 'fantasy_oracle', display_name: 'FantasyOracle', avatar: null, is_owner: false },
-  { user_id: 'user_6', username: 'end_zone_evan', display_name: 'EndZoneEvan', avatar: null, is_owner: false },
-  { user_id: 'user_7', username: 'redzone_rach', display_name: 'RedZoneRach', avatar: null, is_owner: false },
-  { user_id: 'user_8', username: 'sack_master', display_name: 'SackMaster', avatar: null, is_owner: false },
-  { user_id: 'user_9', username: 'pigskin_pete', display_name: 'PigskinPete', avatar: null, is_owner: false },
-  { user_id: 'user_10', username: 'hail_mary_hank', display_name: 'HailMaryHank', avatar: null, is_owner: false },
-  { user_id: 'user_11', username: 'spiral_sara', display_name: 'SpiralSara', avatar: null, is_owner: false },
-  { user_id: 'user_12', username: 'first_down_fred', display_name: 'FirstDownFred', avatar: null, is_owner: false },
+  { user_id: 'user_1', username: 'commish_king', display_name: 'CommishKing', avatar: null, is_owner: true, metadata: { team_name: 'The Grid Iron Throne' } },
+  { user_id: 'user_2', username: 'gridiron_guru', display_name: 'GridironGuru', avatar: null, is_owner: false, metadata: { team_name: 'Guru Gang' } },
+  { user_id: 'user_3', username: 'touchdown_tony', display_name: 'TouchdownTony', avatar: null, is_owner: false, metadata: { team_name: 'Tony\'s Titans' } },
+  { user_id: 'user_4', username: 'blitz_queen', display_name: 'BlitzQueen', avatar: null, is_owner: false, metadata: { team_name: 'Blitz Royale' } },
+  { user_id: 'user_5', username: 'fantasy_oracle', display_name: 'FantasyOracle', avatar: null, is_owner: false, metadata: { team_name: 'Oracle FC' } },
+  { user_id: 'user_6', username: 'end_zone_evan', display_name: 'EndZoneEvan', avatar: null, is_owner: false, metadata: { team_name: 'End Zone Elite' } },
+  { user_id: 'user_7', username: 'redzone_rach', display_name: 'RedZoneRach', avatar: null, is_owner: false, metadata: { team_name: 'Red Zone Raiders' } },
+  { user_id: 'user_8', username: 'sack_master', display_name: 'SackMaster', avatar: null, is_owner: false, metadata: { team_name: 'Sack City' } },
+  { user_id: 'user_9', username: 'pigskin_pete', display_name: 'PigskinPete', avatar: null, is_owner: false, metadata: { team_name: 'Pete\'s Pigskins' } },
+  { user_id: 'user_10', username: 'hail_mary_hank', display_name: 'HailMaryHank', avatar: null, is_owner: false, metadata: { team_name: 'Hail Mary Heroes' } },
+  { user_id: 'user_11', username: 'spiral_sara', display_name: 'SpiralSara', avatar: null, is_owner: false, metadata: { team_name: 'Sara\'s Spirals' } },
+  { user_id: 'user_12', username: 'first_down_fred', display_name: 'FirstDownFred', avatar: null, is_owner: false, metadata: { team_name: 'First & Fred' } },
 ];
 
 export const mockRosters: Roster[] = [
@@ -138,11 +139,14 @@ function generateMatchups(week: number): Matchup[] {
   });
 }
 
+export { generateMatchups };
+
 export const mockMatchups: Record<number, Matchup[]> = {
   1: generateMatchups(1),
   2: generateMatchups(2),
   3: generateMatchups(3),
   4: generateMatchups(4),
+  5: generateMatchups(5),
 };
 
 export const mockNFLState: NFLState = {

@@ -48,8 +48,6 @@ export default function HomePage() {
     }
   }
 
-  const commissionerLeagues = leagues?.filter((l) => l.isCommissioner) ?? [];
-  const memberLeagues = leagues?.filter((l) => !l.isCommissioner) ?? [];
 
   return (
     <div className="flex-1 flex flex-col items-center px-4 py-16">
@@ -90,30 +88,12 @@ export default function HomePage() {
           <p className="text-gray-400 text-center">No leagues found for this user.</p>
         )}
 
-        {commissionerLeagues.length > 0 && (
-          <section className="mb-6">
-            <h2 className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-3">
-              Commissioner Leagues
-            </h2>
-            <div className="flex flex-col gap-3">
-              {commissionerLeagues.map((league) => (
-                <LeagueCard key={league.league_id} league={league} />
-              ))}
-            </div>
-          </section>
-        )}
-
-        {memberLeagues.length > 0 && (
-          <section>
-            <h2 className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-3">
-              Member Leagues
-            </h2>
-            <div className="flex flex-col gap-3">
-              {memberLeagues.map((league) => (
-                <LeagueCard key={league.league_id} league={league} />
-              ))}
-            </div>
-          </section>
+        {leagues !== null && leagues.length > 0 && (
+          <div className="flex flex-col gap-3">
+            {leagues.map((league) => (
+              <LeagueCard key={league.league_id} league={league} />
+            ))}
+          </div>
         )}
       </div>
     </div>
@@ -126,18 +106,31 @@ function LeagueCard({ league }: { league: LeagueWithFlag }) {
       href={`/league/${league.league_id}`}
       className="block bg-gray-800 hover:bg-gray-700 border border-gray-700 hover:border-green-500/50 rounded-xl px-5 py-4 transition-all"
     >
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="font-semibold text-white">{league.name}</p>
+      <div className="flex items-center gap-4">
+        {league.avatar ? (
+          <img
+            src={`https://sleepercdn.com/avatars/thumbs/${league.avatar}`}
+            alt=""
+            className="w-11 h-11 rounded-full object-cover bg-gray-700 shrink-0"
+          />
+        ) : (
+          <div className="w-11 h-11 rounded-full bg-gray-700 flex items-center justify-center shrink-0 text-xl">
+            🏈
+          </div>
+        )}
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <p className="font-semibold text-white truncate">{league.name}</p>
+            {league.isCommissioner && (
+              <span className="text-xs font-semibold bg-green-500/20 text-green-400 border border-green-500/40 px-2 py-0.5 rounded-md shrink-0">
+                Commissioner
+              </span>
+            )}
+          </div>
           <p className="text-sm text-gray-400 mt-0.5">
             {league.season} &middot; {league.total_rosters} teams &middot; {league.status.replace('_', ' ')}
           </p>
         </div>
-        {league.isCommissioner && (
-          <span className="text-xs font-bold bg-green-500/20 text-green-400 border border-green-500/40 px-2 py-1 rounded-md">
-            COMMISSIONER
-          </span>
-        )}
       </div>
     </Link>
   );
