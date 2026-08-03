@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import * as XLSX from 'xlsx';
-import { isCommissioner } from '@/lib/auth';
+import { isLeagueCommissioner } from '@/lib/auth';
 import { getRankings, saveRankings } from '@/lib/local-storage';
 
 // Rank cell may be numeric (1) or text like "1 (+2)" or "1 (-1)"
@@ -171,16 +171,16 @@ function parseCSV(text: string, warnings: string[]): Map<number, ParsedTeam[]> {
 }
 
 export async function POST(req: NextRequest) {
-  if (!(await isCommissioner())) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
   const formData = await req.formData();
   const file = formData.get('file') as File | null;
   const leagueId = formData.get('leagueId') as string | null;
 
   if (!file || !leagueId) {
     return NextResponse.json({ error: 'file and leagueId are required' }, { status: 400 });
+  }
+
+  if (!(await isLeagueCommissioner(leagueId))) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
   const warnings: string[] = [];

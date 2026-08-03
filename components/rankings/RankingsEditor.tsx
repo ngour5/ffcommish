@@ -16,6 +16,7 @@ interface Props {
   week: number;
   initialTeams: TeamItem[];
   viewHref: string;
+  isAlreadyPublished?: boolean;
 }
 
 function DeltaBadge({ rank, previousRank }: { rank: number; previousRank: number | null }) {
@@ -26,7 +27,7 @@ function DeltaBadge({ rank, previousRank }: { rank: number; previousRank: number
   return <span className="text-xs font-medium text-gray-500">&#8212;</span>;
 }
 
-export default function RankingsEditor({ leagueId, week, initialTeams, viewHref }: Props) {
+export default function RankingsEditor({ leagueId, week, initialTeams, viewHref, isAlreadyPublished }: Props) {
   const router = useRouter();
   const [teams, setTeams] = useState<TeamItem[]>(initialTeams);
   const [saving, setSaving] = useState(false);
@@ -110,7 +111,7 @@ export default function RankingsEditor({ leagueId, week, initialTeams, viewHref 
             disabled={saving || status === 'published'}
             className="px-4 py-2 bg-green-600 hover:bg-green-500 disabled:opacity-50 text-white font-medium rounded-lg text-sm transition-colors"
           >
-            {status === 'published' ? 'Published!' : saving ? 'Saving…' : 'Publish'}
+            {status === 'published' ? 'Published!' : saving ? 'Saving…' : isAlreadyPublished ? 'Save and publish' : 'Publish'}
           </button>
         </div>
       </div>

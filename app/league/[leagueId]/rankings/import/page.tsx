@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { isCommissioner } from '@/lib/auth';
+import { isLeagueCommissioner } from '@/lib/auth';
 import SheetImporter from '@/components/rankings/SheetImporter';
 
 interface Props {
@@ -10,7 +10,7 @@ interface Props {
 export default async function RankingsImportPage({ params, searchParams }: Props) {
   const [{ leagueId }, { rootLeagueId }] = await Promise.all([params, searchParams]);
 
-  if (!(await isCommissioner())) {
+  if (!(await isLeagueCommissioner(leagueId))) {
     redirect(`/league/${leagueId}/rankings${rootLeagueId ? `?rootLeagueId=${rootLeagueId}` : ''}`);
   }
 

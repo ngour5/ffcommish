@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { isCommissioner } from '@/lib/auth';
+import { isLeagueCommissioner } from '@/lib/auth';
 import { getLeague, getLeagueChain } from '@/lib/sleeper';
 import { USE_MOCK_DATA, mockLeague } from '@/lib/mock-data';
 
@@ -10,18 +10,19 @@ interface Props {
 
 export default async function LeaguePage({ params, searchParams }: Props) {
   const [{ leagueId }, { rootLeagueId }] = await Promise.all([params, searchParams]);
-  const commish = await isCommissioner();
 
   const chainRootId = rootLeagueId ?? leagueId;
 
   let leagueName: string;
   let currentSeason: string;
   let chain: Array<{ season: string; leagueId: string }>;
+  let commish: boolean;
 
   if (USE_MOCK_DATA) {
     leagueName = mockLeague.name;
     currentSeason = mockLeague.season;
     chain = [{ season: mockLeague.season, leagueId }];
+    commish = await isLeagueCommissioner(leagueId);
   } else {
     const [league, resolvedChain] = await Promise.all([
       getLeague(leagueId),
@@ -30,6 +31,7 @@ export default async function LeaguePage({ params, searchParams }: Props) {
     leagueName = league.name;
     currentSeason = league.season;
     chain = resolvedChain;
+    commish = await isLeagueCommissioner(leagueId);
   }
 
   const isCurrentSeason = leagueId === chainRootId;

@@ -48,8 +48,6 @@ export default function HomePage() {
     }
   }
 
-  const commissionerLeagues = leagues?.filter((l) => l.isCommissioner) ?? [];
-  const memberLeagues = leagues?.filter((l) => !l.isCommissioner) ?? [];
 
   return (
     <div className="flex-1 flex flex-col items-center px-4 py-16">
@@ -90,30 +88,12 @@ export default function HomePage() {
           <p className="text-gray-400 text-center">No leagues found for this user.</p>
         )}
 
-        {commissionerLeagues.length > 0 && (
-          <section className="mb-6">
-            <h2 className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-3">
-              Commissioner Leagues
-            </h2>
-            <div className="flex flex-col gap-3">
-              {commissionerLeagues.map((league) => (
-                <LeagueCard key={league.league_id} league={league} />
-              ))}
-            </div>
-          </section>
-        )}
-
-        {memberLeagues.length > 0 && (
-          <section>
-            <h2 className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-3">
-              Member Leagues
-            </h2>
-            <div className="flex flex-col gap-3">
-              {memberLeagues.map((league) => (
-                <LeagueCard key={league.league_id} league={league} />
-              ))}
-            </div>
-          </section>
+        {leagues !== null && leagues.length > 0 && (
+          <div className="flex flex-col gap-3">
+            {leagues.map((league) => (
+              <LeagueCard key={league.league_id} league={league} />
+            ))}
+          </div>
         )}
       </div>
     </div>

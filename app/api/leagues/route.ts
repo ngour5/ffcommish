@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getUser, getUserLeagues, getNFLState } from '@/lib/sleeper';
+import { cookies } from 'next/headers';
+import { getUser, getUserLeagues, getLeagueUsers, getNFLState } from '@/lib/sleeper';
 import { USE_MOCK_DATA, mockLeague, mockUsers } from '@/lib/mock-data';
 
 export async function GET(req: NextRequest) {
@@ -8,9 +9,13 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'username is required' }, { status: 400 });
   }
 
+  const cookieStore = await cookies();
+  const cookieOptions = { httpOnly: true, path: '/', maxAge: 60 * 60 * 24 * 7 } as const;
+
   if (USE_MOCK_DATA) {
     const mockCommissionerId = mockLeague.commissioner_id;
     const mockUser = mockUsers.find((u) => u.user_id === mockCommissionerId);
+    cookieStore.set('sleeper_user_id', mockCommissionerId, cookieOptions);
     return NextResponse.json([
       {
         ...mockLeague,
@@ -26,13 +31,15 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Sleeper user not found' }, { status: 404 });
     }
     const leagues = await getUserLeagues(user.user_id, nflState.season);
-    const leaguesWithFlag = leagues.map((league) => ({
+    const leagueUsersAll = await Promise.all(leagues.map((l) => getLeagueUsers(l.league_id)));
+    const leaguesWithFlag = leagues.map((league, i) => ({
       ...league,
-      isCommissioner: league.commissioner_id === user.user_id,
+      isCommissioner: leagueUsersAll[i].some((u) => u.user_id === user.user_id && u.is_owner === true),
     }));
 
     leaguesWithFlag.sort((a, b) => (b.isCommissioner ? 1 : 0) - (a.isCommissioner ? 1 : 0));
 
+    cookieStore.set('sleeper_user_id', user.user_id, cookieOptions);
     return NextResponse.json(leaguesWithFlag);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
