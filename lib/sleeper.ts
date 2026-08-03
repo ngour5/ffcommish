@@ -1,0 +1,87 @@
+const BASE_URL = 'https://api.sleeper.app/v1';
+
+async function sleeperFetch<T>(path: string): Promise<T> {
+  const res = await fetch(`${BASE_URL}${path}`, { cache: 'no-store' });
+  if (!res.ok) {
+    throw new Error(`Sleeper API error: ${res.status} ${res.statusText} for ${path}`);
+  }
+  return res.json();
+}
+
+export function getUser(username: string) {
+  return sleeperFetch<{
+    user_id: string;
+    username: string;
+    display_name: string;
+    avatar: string | null;
+  }>(`/user/${username}`);
+}
+
+export function getUserLeagues(userId: string, season: string) {
+  return sleeperFetch<League[]>(`/user/${userId}/leagues/nfl/${season}`);
+}
+
+export function getLeague(leagueId: string) {
+  return sleeperFetch<League>(`/league/${leagueId}`);
+}
+
+export function getLeagueRosters(leagueId: string) {
+  return sleeperFetch<Roster[]>(`/league/${leagueId}/rosters`);
+}
+
+export function getLeagueUsers(leagueId: string) {
+  return sleeperFetch<LeagueUser[]>(`/league/${leagueId}/users`);
+}
+
+export function getLeagueMatchups(leagueId: string, week: number) {
+  return sleeperFetch<Matchup[]>(`/league/${leagueId}/matchups/${week}`);
+}
+
+export function getNFLState() {
+  return sleeperFetch<NFLState>(`/state/nfl`);
+}
+
+export interface League {
+  league_id: string;
+  name: string;
+  season: string;
+  total_rosters: number;
+  status: string;
+  commissioner_id: string;
+  avatar: string | null;
+}
+
+export interface Roster {
+  roster_id: number;
+  owner_id: string;
+  settings: {
+    wins: number;
+    losses: number;
+    ties: number;
+    fpts: number;
+    fpts_decimal: number;
+  };
+}
+
+export interface LeagueUser {
+  user_id: string;
+  username: string;
+  display_name: string;
+  avatar: string | null;
+  is_owner: boolean;
+}
+
+export interface Matchup {
+  roster_id: number;
+  matchup_id: number;
+  points: number;
+  players: string[];
+  starters: string[];
+}
+
+export interface NFLState {
+  season: string;
+  week: number;
+  season_type: string;
+  display_week: number;
+}
