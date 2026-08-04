@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { getUser, getUserLeagues, getLeagueUsers, getNFLState } from '@/lib/sleeper';
 import { USE_MOCK_DATA, mockLeague, mockUsers } from '@/lib/mock-data';
+import { auth } from '@/lib/auth-config';
+import { prisma } from '@/lib/db';
 
 export async function GET(req: NextRequest) {
   const username = req.nextUrl.searchParams.get('username');
@@ -40,6 +42,15 @@ export async function GET(req: NextRequest) {
     leaguesWithFlag.sort((a, b) => (b.isCommissioner ? 1 : 0) - (a.isCommissioner ? 1 : 0));
 
     cookieStore.set('sleeper_user_id', user.user_id, cookieOptions);
+
+    const session = await auth();
+    if (session?.user?.id && !session.user.sleeperUsername) {
+      await prisma.user.update({
+        where: { id: session.user.id },
+        data: { sleeperUsername: user.username, sleeperUserId: user.user_id },
+      });
+    }
+
     return NextResponse.json(leaguesWithFlag);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
