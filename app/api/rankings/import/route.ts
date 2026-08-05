@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import * as XLSX from 'xlsx';
 import { isLeagueCommissioner } from '@/lib/auth';
-import { getRankings, saveRankings } from '@/lib/local-storage';
+import { auth } from '@/lib/auth-config';
+import { getRankings, saveRankings } from '@/lib/rankings-store';
 
 // Rank cell may be numeric (1) or text like "1 (+2)" or "1 (-1)"
 function parseRank(raw: unknown): number | null {
@@ -183,6 +184,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  const session = await auth();
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: 'Sign-in required' }, { status: 401 });
+  }
+  const authorId = session.user.id;
+
   const warnings: string[] = [];
   const isCSV = file.name.toLowerCase().endsWith('.csv') || file.type === 'text/csv';
 
@@ -194,17 +201,19 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'No valid week data found', warnings }, { status: 400 });
   }
 
-  const now = new Date().toISOString();
   const imported: number[] = [];
 
   for (const [week, teams] of weekMap) {
-    const existing = getRankings(leagueId, week);
-    saveRankings(leagueId, week, {
+    const existing = await getRankings(leagueId, week);
+    await saveRankings(
+      leagueId,
       week,
-      teams: teams.sort((a, b) => a.rank - b.rank),
-      createdAt: existing?.createdAt ?? now,
-      updatedAt: now,
-    });
+      {
+        teams: teams.sort((a, b) => a.rank - b.rank),
+        isDraft: existing?.isDraft ?? false,
+      },
+      authorId,
+    );
     imported.push(week);
   }
 
