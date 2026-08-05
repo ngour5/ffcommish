@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isLeagueCommissioner } from '@/lib/auth';
-import { getRankings, saveRankings, deleteRankings } from '@/lib/local-storage';
+import { auth } from '@/lib/auth-config';
+import { getRankings, saveRankings, deleteRankings } from '@/lib/rankings-store';
 
 export async function POST(req: NextRequest) {
   const body = await req.json() as {
@@ -15,16 +16,23 @@ export async function POST(req: NextRequest) {
   if (!(await isLeagueCommissioner(leagueId))) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  const now = new Date().toISOString();
-  const existing = getRankings(leagueId, week);
 
-  saveRankings(leagueId, week, {
+  const session = await auth();
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: 'Sign-in required' }, { status: 401 });
+  }
+
+  const existing = await getRankings(leagueId, week);
+
+  await saveRankings(
+    leagueId,
     week,
-    teams,
-    isDraft: isDraft ?? false,
-    createdAt: existing?.createdAt ?? now,
-    updatedAt: now,
-  });
+    {
+      teams,
+      isDraft: isDraft ?? existing?.isDraft ?? false,
+    },
+    session.user.id,
+  );
 
   return NextResponse.json({ ok: true });
 }
@@ -37,7 +45,7 @@ export async function DELETE(req: NextRequest) {
   }
 
   try {
-    deleteRankings(leagueId, week);
+    await deleteRankings(leagueId, week);
   } catch {
     return NextResponse.json({ error: 'Week not found' }, { status: 404 });
   }

@@ -1,4 +1,4 @@
-import { getRankings } from './local-storage';
+import { getRankings } from './rankings-store';
 import { mockRosters, mockUsers, mockMatchups } from './mock-data';
 import { getLeagueRosters, getLeagueUsers, getLeagueMatchups } from './sleeper';
 import type { Roster, LeagueUser, Matchup } from './sleeper';
@@ -22,10 +22,11 @@ export async function buildRankingEntries(
   useMock: boolean,
   notesByRosterId?: Map<number, TeamNotes>,
 ): Promise<TeamRankingEntry[]> {
-  const current = getRankings(leagueId, week);
+  const [current, previous] = await Promise.all([
+    getRankings(leagueId, week),
+    getRankings(leagueId, week - 1),
+  ]);
   if (!current) return [];
-
-  const previous = getRankings(leagueId, week - 1);
 
   let rosters: Roster[];
   let users: LeagueUser[];
