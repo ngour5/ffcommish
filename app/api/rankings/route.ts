@@ -7,7 +7,15 @@ export async function POST(req: NextRequest) {
   const body = await req.json() as {
     leagueId: string;
     week: number;
-    teams: Array<{ rosterId: number; rank: number; description: string }>;
+    teams: Array<{
+      rosterId: number;
+      rank: number;
+      description: string;
+      teamName?: string;
+      ownerName?: string;
+      record?: string;
+      score?: number;
+    }>;
     isDraft?: boolean;
   };
 

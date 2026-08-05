@@ -149,7 +149,15 @@ export default function RankingsEditor({ leagueId, week, initialTeams, notesByRo
           leagueId,
           week,
           isDraft,
-          teams: teams.map((t, i) => ({ rosterId: t.rosterId, rank: i + 1, description: t.description })),
+          teams: teams.map((t, i) => ({
+            rosterId: t.rosterId,
+            rank: i + 1,
+            description: t.description,
+            teamName: t.teamName,
+            ownerName: t.ownerName,
+            record: t.record,
+            score: t.score,
+          })),
         }),
       });
       if (!res.ok) {
