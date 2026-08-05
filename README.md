@@ -34,8 +34,6 @@ Open http://localhost:3000
 | `DATABASE_URL_UNPOOLED` | Neon direct connection (used by Prisma migrations) |
 | `AUTH_SECRET` | `openssl rand -base64 32` — signs Auth.js sessions |
 | `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` | Google OAuth client credentials |
-| `SEASON` | Sleeper season year to load (e.g. `2025`) |
-| `SURVIVOR_FINAL_WEEK` | Last week survivor runs — caps the current week so historical seasons finalize (default: `14`) |
 
 The fastest way to populate the Postgres and Google vars is `vercel env pull .env.local` after linking the project.
 
