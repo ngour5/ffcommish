@@ -145,11 +145,9 @@ export default async function RankingsPage({ params, searchParams }: Props) {
   // ── View mode ─────────────────────────────────────────────────────────────
   const weekIsVisible = rankedWeeks.some((w) => w.week === selectedWeek);
   const prevWeek = rankedWeeks.filter((w) => w.week < selectedWeek).at(-1)?.week ?? null;
-  const allNotes = weekIsVisible ? await buildWritersNotes(leagueId, selectedWeek) : [];
-  const notesByRosterId = new Map(allNotes.map((n) => [n.rosterId, n]));
 
   const entries = weekIsVisible
-    ? await buildRankingEntries(leagueId, selectedWeek, notesByRosterId)
+    ? await buildRankingEntries(leagueId, selectedWeek)
     : [];
 
   return (

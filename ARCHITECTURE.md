@@ -49,8 +49,8 @@ Postgres (Neon) via Prisma
     ├── lib/auth-config.ts                           (User/Account/Session tables via PrismaAdapter)
     └── lib/rankings-store.ts                        (LeagueRanking read/write/delete/list)
             │
-            └── lib/rankings.ts                      (joins stored teams with Sleeper roster/user/matchup data
-                                                      into TeamRankingEntry[])
+            └── lib/rankings.ts                      (reads stored teams into TeamRankingEntry[];
+                                                      DB is the source of truth in view mode)
 ```
 
 ## Project structure
@@ -92,9 +92,9 @@ lib/
   auth.ts                            # isLeagueCommissioner() using session.sleeperUserId
   leagues.ts                         # getLeaguesForSleeperUser() shared by dashboard + API route
   rankings-store.ts                  # Prisma-backed LeagueRanking CRUD
-  rankings.ts                        # buildRankingEntries(): joins LeagueRanking data with Sleeper data
+  rankings.ts                        # buildRankingEntries(): reads LeagueRanking snapshot only (no Sleeper calls)
   survivor.ts                        # computeSurvivorState()
-  writers-notes.ts                   # buildWritersNotes(): per-team starter/bench/injury summary
+  writers-notes.ts                   # buildWritersNotes(): per-team starter/bench/injury summary (edit mode only)
 
 prisma/
   schema.prisma                      # User, Account, Session, VerificationToken, LeagueRanking
