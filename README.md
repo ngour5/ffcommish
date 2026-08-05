@@ -4,23 +4,23 @@ A web app for writing and sharing weekly fantasy football power rankings, synced
 
 ## What it does
 
-- Pulls your leagues from Sleeper automatically when you enter your username
-- **Power Rankings:** write weekly rankings with commentary; share a read-only view with leaguemates. Viewers can browse past weeks using the week tabs. Commissioners get a ⋮ menu to edit, delete, or add weeks and import from a spreadsheet.
-- **Survivor:** auto-computes weekly eliminations from Sleeper matchup data — each week the lowest-scoring remaining team is knocked out. Eliminations only lock in once Sleeper marks a week finalized (typically Tuesday morning); mid-week the page shows "awaiting scores" so partial Sunday scores don't leak in. Once one team outlasts all others, a winner card is shown.
-- **Writer's Notes:** a collapsible reference panel on the edit page showing top/bottom starters, top bench player, and injury flags per team to help write weekly blurbs.
+- Sign in with Google, link your Sleeper username once, and land on a dashboard of your leagues on every return visit.
+- **Power Rankings** — write weekly rankings with commentary and share a read-only, public link with leaguemates. Viewers can browse past weeks via the week tabs; commissioners get a ⋮ menu to edit, delete, add weeks, and import from a spreadsheet.
+- **Survivor** — auto-computes weekly eliminations from Sleeper matchup data. Each week the lowest-scoring remaining team is knocked out; eliminations only lock in once Sleeper marks the week finalized (typically Tuesday morning), so mid-week the page shows "awaiting scores".
+- **Writer's Notes** — collapsible reference panel on the edit page: top/bottom starters, top bench player, and injury flags per team.
 
-## Modes
+## Access model
 
-**Viewer mode** — the default. Anyone with the link can view rankings and the survivor pool.
-
-**Commissioner mode** — no password needed. Enter your Sleeper username on the home page; if you are the owner of a league on Sleeper, commissioner controls unlock automatically for that league.
-
-**Test mode** — uses mock data so you can develop without hitting Sleeper.
+- **Anonymous** — can view any `/league/{leagueId}/rankings` page shared with them. No sign-in required.
+- **Signed-in** — gets a personal dashboard at `/` with their linked Sleeper leagues. Can update their Sleeper username at `/account`.
+- **Commissioner** — a signed-in user whose linked Sleeper user is `is_owner === true` in a given league. Only they can edit / import / delete rankings for that league.
 
 ## Running locally
 
 ```bash
 npm install
+cp .env.example .env.local            # fill in the values below
+npm run db:migrate                    # apply Prisma migrations to Neon
 npm run dev
 ```
 
@@ -28,18 +28,17 @@ Open http://localhost:3000
 
 ## Configuration
 
-Copy `.env.example` to `.env.local`:
-
 | Variable | Description |
 |---|---|
-| `NEXT_PUBLIC_USE_MOCK_DATA` | `true` = use mock data (no Sleeper needed), `false` = live Sleeper data |
-| `SEASON` | Sleeper season year to load (e.g. `2025` for last year's league) |
-| `SURVIVOR_FINAL_WEEK` | Last week survivor runs — caps the current week so historical seasons show a completed final state (default: `14`) |
+| `DATABASE_URL` | Neon pooled connection string (used at runtime) |
+| `DATABASE_URL_UNPOOLED` | Neon direct connection (used by Prisma migrations) |
+| `AUTH_SECRET` | `openssl rand -base64 32` — signs Auth.js sessions |
+| `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` | Google OAuth client credentials |
+| `SEASON` | Sleeper season year to load (e.g. `2025`) |
+| `SURVIVOR_FINAL_WEEK` | Last week survivor runs — caps the current week so historical seasons finalize (default: `14`) |
 
-## Test mode
+The fastest way to populate the Postgres and Google vars is `vercel env pull .env.local` after linking the project.
 
-Set `NEXT_PUBLIC_USE_MOCK_DATA=true` in `.env.local`. Enter any username on the home page to load mock data.
+## Deploying
 
-## Live mode
-
-Set `NEXT_PUBLIC_USE_MOCK_DATA=false` and enter your Sleeper username on the home page.
+Deployed on Vercel with Neon (Postgres) attached via the Vercel integration. Make sure the Google OAuth client has the production redirect URI (`https://<your-domain>/api/auth/callback/google`) registered before shipping.

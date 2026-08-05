@@ -1,5 +1,4 @@
 import { getLeagueRosters, getLeagueUsers, getLeagueMatchups, getPlayers } from './sleeper';
-import { mockRosters, mockUsers, mockMatchups, mockPlayers } from './mock-data';
 
 export interface PlayerNote {
   playerId: string;
@@ -27,26 +26,13 @@ export interface TeamNotes {
 export async function buildWritersNotes(
   leagueId: string,
   week: number,
-  useMock: boolean,
 ): Promise<TeamNotes[]> {
-  let rosters: Awaited<ReturnType<typeof getLeagueRosters>>;
-  let users: Awaited<ReturnType<typeof getLeagueUsers>>;
-  let matchups: Awaited<ReturnType<typeof getLeagueMatchups>>;
-  let players: Awaited<ReturnType<typeof getPlayers>>;
-
-  if (useMock) {
-    rosters = mockRosters;
-    users = mockUsers;
-    matchups = mockMatchups[week] ?? [];
-    players = mockPlayers;
-  } else {
-    [rosters, users, matchups, players] = await Promise.all([
-      getLeagueRosters(leagueId),
-      getLeagueUsers(leagueId),
-      getLeagueMatchups(leagueId, week),
-      getPlayers(),
-    ]);
-  }
+  const [rosters, users, matchups, players] = await Promise.all([
+    getLeagueRosters(leagueId),
+    getLeagueUsers(leagueId),
+    getLeagueMatchups(leagueId, week),
+    getPlayers(),
+  ]);
 
   const userMap = new Map<string, string>();
   for (const u of users) {

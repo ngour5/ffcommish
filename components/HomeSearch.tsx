@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { USE_MOCK_DATA, mockLeague } from '@/lib/mock-data';
 import type { LeagueWithFlag } from '@/lib/leagues';
 import { LeagueCard } from './LeagueCard';
 
@@ -20,18 +19,13 @@ export function HomeSearch({ submitLabel }: { submitLabel: string }) {
     setLeagues(null);
 
     try {
-      if (USE_MOCK_DATA) {
-        await new Promise((r) => setTimeout(r, 400));
-        setLeagues([{ ...mockLeague, isCommissioner: true }]);
-      } else {
-        const res = await fetch(`/api/leagues?username=${encodeURIComponent(username.trim())}`);
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(data.error || 'Failed to fetch leagues');
-        }
-        const data: LeagueWithFlag[] = await res.json();
-        setLeagues(data);
+      const res = await fetch(`/api/leagues?username=${encodeURIComponent(username.trim())}`);
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'Failed to fetch leagues');
       }
+      const data: LeagueWithFlag[] = await res.json();
+      setLeagues(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong');
     } finally {

@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getUser, getUserLeagues, getLeagueUsers, getNFLState } from '@/lib/sleeper';
-import { USE_MOCK_DATA, mockLeague, mockUsers } from '@/lib/mock-data';
 import { auth } from '@/lib/auth-config';
 import { prisma } from '@/lib/db';
 
@@ -8,18 +7,6 @@ export async function GET(req: NextRequest) {
   const username = req.nextUrl.searchParams.get('username');
   if (!username) {
     return NextResponse.json({ error: 'username is required' }, { status: 400 });
-  }
-
-  if (USE_MOCK_DATA) {
-    const mockCommissionerId = mockLeague.commissioner_id;
-    const mockUser = mockUsers.find((u) => u.user_id === mockCommissionerId);
-    return NextResponse.json([
-      {
-        ...mockLeague,
-        isCommissioner: true,
-        commissioner_display_name: mockUser?.display_name ?? 'Unknown',
-      },
-    ]);
   }
 
   try {
