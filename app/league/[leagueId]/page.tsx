@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { isLeagueCommissioner } from '@/lib/auth';
 import { getLeague, getLeagueChain } from '@/lib/sleeper';
-import { USE_MOCK_DATA, mockLeague } from '@/lib/mock-data';
 
 interface Props {
   params: Promise<{ leagueId: string }>;
@@ -13,26 +12,13 @@ export default async function LeaguePage({ params, searchParams }: Props) {
 
   const chainRootId = rootLeagueId ?? leagueId;
 
-  let leagueName: string;
-  let currentSeason: string;
-  let chain: Array<{ season: string; leagueId: string }>;
-  let commish: boolean;
-
-  if (USE_MOCK_DATA) {
-    leagueName = mockLeague.name;
-    currentSeason = mockLeague.season;
-    chain = [{ season: mockLeague.season, leagueId }];
-    commish = await isLeagueCommissioner(leagueId);
-  } else {
-    const [league, resolvedChain] = await Promise.all([
-      getLeague(leagueId),
-      getLeagueChain(chainRootId),
-    ]);
-    leagueName = league.name;
-    currentSeason = league.season;
-    chain = resolvedChain;
-    commish = await isLeagueCommissioner(leagueId);
-  }
+  const [league, chain, commish] = await Promise.all([
+    getLeague(leagueId),
+    getLeagueChain(chainRootId),
+    isLeagueCommissioner(leagueId),
+  ]);
+  const leagueName = league.name;
+  const currentSeason = league.season;
 
   const isCurrentSeason = leagueId === chainRootId;
 

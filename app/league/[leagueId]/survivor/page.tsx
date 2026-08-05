@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { USE_MOCK_DATA, mockLeague } from '@/lib/mock-data';
 import { getLeague } from '@/lib/sleeper';
 import { computeSurvivorState, type EliminatedTeam } from '@/lib/survivor';
 
@@ -35,19 +34,11 @@ interface Props {
 export default async function SurvivorPage({ params, searchParams }: Props) {
   const [{ leagueId }, { rootLeagueId }] = await Promise.all([params, searchParams]);
 
-  let totalTeams: number;
-  let leagueSeason: string | undefined;
+  const league = await getLeague(leagueId);
+  const totalTeams = league.total_rosters;
+  const leagueSeason = league.season;
 
-  if (USE_MOCK_DATA) {
-    totalTeams = mockLeague.total_rosters;
-    leagueSeason = mockLeague.season;
-  } else {
-    const league = await getLeague(leagueId);
-    totalTeams = league.total_rosters;
-    leagueSeason = league.season;
-  }
-
-  const state = await computeSurvivorState(leagueId, totalTeams, USE_MOCK_DATA, leagueSeason);
+  const state = await computeSurvivorState(leagueId, totalTeams, leagueSeason);
 
   const backHref = rootLeagueId
     ? `/league/${leagueId}?rootLeagueId=${rootLeagueId}`

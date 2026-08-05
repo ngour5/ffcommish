@@ -1,5 +1,4 @@
 import { getLeagueRosters, getLeagueUsers, getLeagueMatchups, getNFLState } from './sleeper';
-import { mockRosters, mockUsers, mockMatchups, mockNFLState } from './mock-data';
 import { SURVIVOR_FINAL_WEEK } from './config';
 import type { Matchup } from './sleeper';
 
@@ -31,10 +30,9 @@ export interface SurvivorState {
 export async function computeSurvivorState(
   leagueId: string,
   totalTeams: number,
-  useMock: boolean,
   leagueSeason?: string,
 ): Promise<SurvivorState> {
-  const nflState = useMock ? mockNFLState : await getNFLState();
+  const nflState = await getNFLState();
   // display_week only advances once the prior week's scoring is finalized (Tuesday morning),
   // so weeks 1..display_week-1 are the ones with locked-in scores. display_week itself is
   // in-progress or upcoming — we intentionally do not surface partial scores from it.
@@ -48,8 +46,8 @@ export async function computeSurvivorState(
     : Math.min(Math.max(displayWeek, 1), SURVIVOR_FINAL_WEEK + 1);
 
   const [rosters, users] = await Promise.all([
-    useMock ? Promise.resolve(mockRosters) : getLeagueRosters(leagueId),
-    useMock ? Promise.resolve(mockUsers) : getLeagueUsers(leagueId),
+    getLeagueRosters(leagueId),
+    getLeagueUsers(leagueId),
   ]);
 
   const userById = new Map(users.map((u) => [u.user_id, u]));
@@ -68,13 +66,9 @@ export async function computeSurvivorState(
 
   let allHistoricalMatchups: Matchup[][] = [];
   if (completedWeeks > 0) {
-    if (useMock) {
-      allHistoricalMatchups = Array.from({ length: completedWeeks }, (_, i) => mockMatchups[i + 1] ?? []);
-    } else {
-      allHistoricalMatchups = await Promise.all(
-        Array.from({ length: completedWeeks }, (_, i) => getLeagueMatchups(leagueId, i + 1)),
-      );
-    }
+    allHistoricalMatchups = await Promise.all(
+      Array.from({ length: completedWeeks }, (_, i) => getLeagueMatchups(leagueId, i + 1)),
+    );
   }
 
   for (let i = 0; i < completedWeeks; i++) {

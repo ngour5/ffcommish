@@ -2,14 +2,12 @@ import Link from 'next/link';
 import { getAllRankedWeeks, getRankings } from '@/lib/rankings-store';
 import { buildRankingEntries } from '@/lib/rankings';
 import { buildWritersNotes } from '@/lib/writers-notes';
-import { USE_MOCK_DATA, mockLeague, mockRosters, mockUsers, mockMatchups } from '@/lib/mock-data';
 import { isLeagueCommissioner } from '@/lib/auth';
 import { getLeagueRosters, getLeagueUsers, getLeagueMatchups } from '@/lib/sleeper';
 import WeekTabs from '@/components/rankings/WeekTabs';
 import TeamCard from '@/components/rankings/TeamCard';
 import RankingsEditor from '@/components/rankings/RankingsEditor';
 import CommissionerMenu from '@/components/rankings/CommissionerMenu';
-import type { WeekMeta } from '@/lib/rankings-store';
 
 interface Props {
   params: Promise<{ leagueId: string }>;
@@ -23,12 +21,7 @@ export default async function RankingsPage({ params, searchParams }: Props) {
   const commish = await isLeagueCommissioner(leagueId);
   const editMode = commish && isCurrentSeason && mode === 'edit';
 
-  const mockWeeksMeta: WeekMeta[] = [
-    { week: 2, isDraft: false },
-    { week: 3, isDraft: false },
-    { week: 4, isDraft: false },
-  ];
-  const allRankedWeeks = USE_MOCK_DATA ? mockWeeksMeta : await getAllRankedWeeks(leagueId);
+  const allRankedWeeks = await getAllRankedWeeks(leagueId);
   // Viewers only see published weeks; commissioners see all (including drafts)
   const rankedWeeks = commish ? allRankedWeeks : allRankedWeeks.filter((w) => !w.isDraft);
 
@@ -51,21 +44,11 @@ export default async function RankingsPage({ params, searchParams }: Props) {
 
   // ── Edit mode ────────────────────────────────────────────────────────────
   if (editMode) {
-    let rosters: Awaited<ReturnType<typeof getLeagueRosters>>;
-    let users: Awaited<ReturnType<typeof getLeagueUsers>>;
-    let prevMatchups: Awaited<ReturnType<typeof getLeagueMatchups>>;
-
-    if (USE_MOCK_DATA) {
-      rosters = mockRosters;
-      users = mockUsers;
-      prevMatchups = mockMatchups[selectedWeek - 1] ?? [];
-    } else {
-      [rosters, users, prevMatchups] = await Promise.all([
-        getLeagueRosters(leagueId),
-        getLeagueUsers(leagueId),
-        getLeagueMatchups(leagueId, selectedWeek - 1).catch(() => []),
-      ]);
-    }
+    const [rosters, users, prevMatchups] = await Promise.all([
+      getLeagueRosters(leagueId),
+      getLeagueUsers(leagueId),
+      getLeagueMatchups(leagueId, selectedWeek - 1).catch(() => []),
+    ]);
 
     const userMap = new Map(users.map((u) => [u.user_id, u]));
     const ownerMap = new Map(rosters.map((r) => [r.roster_id, userMap.get(r.owner_id)?.display_name ?? `Roster ${r.roster_id}`]));
@@ -123,7 +106,7 @@ export default async function RankingsPage({ params, searchParams }: Props) {
       initialTeams = rosters.map((r, i) => buildTeam(r.roster_id, i + 1, '', null));
     }
 
-    const writersNotes = await buildWritersNotes(leagueId, selectedWeek - 1, USE_MOCK_DATA);
+    const writersNotes = await buildWritersNotes(leagueId, selectedWeek - 1);
     const notesByRosterId = Object.fromEntries(writersNotes.map((n) => [n.rosterId, n]));
 
     const isAlreadyPublished = draftData !== null && draftData.isDraft === false;
@@ -162,11 +145,11 @@ export default async function RankingsPage({ params, searchParams }: Props) {
   // ── View mode ─────────────────────────────────────────────────────────────
   const weekIsVisible = rankedWeeks.some((w) => w.week === selectedWeek);
   const prevWeek = rankedWeeks.filter((w) => w.week < selectedWeek).at(-1)?.week ?? null;
-  const allNotes = weekIsVisible ? await buildWritersNotes(leagueId, selectedWeek, USE_MOCK_DATA) : [];
+  const allNotes = weekIsVisible ? await buildWritersNotes(leagueId, selectedWeek) : [];
   const notesByRosterId = new Map(allNotes.map((n) => [n.rosterId, n]));
 
   const entries = weekIsVisible
-    ? await buildRankingEntries(leagueId, selectedWeek, USE_MOCK_DATA, notesByRosterId)
+    ? await buildRankingEntries(leagueId, selectedWeek, notesByRosterId)
     : [];
 
   return (

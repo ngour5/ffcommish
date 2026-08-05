@@ -1,7 +1,6 @@
 import { getRankings } from './rankings-store';
-import { mockRosters, mockUsers, mockMatchups } from './mock-data';
 import { getLeagueRosters, getLeagueUsers, getLeagueMatchups } from './sleeper';
-import type { Roster, LeagueUser, Matchup } from './sleeper';
+import type { LeagueUser } from './sleeper';
 import type { TeamNotes } from './writers-notes';
 
 export interface TeamRankingEntry {
@@ -19,30 +18,16 @@ export interface TeamRankingEntry {
 export async function buildRankingEntries(
   leagueId: string,
   week: number,
-  useMock: boolean,
   notesByRosterId?: Map<number, TeamNotes>,
 ): Promise<TeamRankingEntry[]> {
-  const [current, previous] = await Promise.all([
+  const [current, previous, rosters, users, matchups] = await Promise.all([
     getRankings(leagueId, week),
     getRankings(leagueId, week - 1),
+    getLeagueRosters(leagueId),
+    getLeagueUsers(leagueId),
+    getLeagueMatchups(leagueId, week - 1),
   ]);
   if (!current) return [];
-
-  let rosters: Roster[];
-  let users: LeagueUser[];
-  let matchups: Matchup[];
-
-  if (useMock) {
-    rosters = mockRosters;
-    users = mockUsers;
-    matchups = mockMatchups[week - 1] ?? [];
-  } else {
-    [rosters, users, matchups] = await Promise.all([
-      getLeagueRosters(leagueId),
-      getLeagueUsers(leagueId),
-      getLeagueMatchups(leagueId, week - 1),
-    ]);
-  }
 
   const userMap = new Map<string, LeagueUser>();
   for (const u of users) {
