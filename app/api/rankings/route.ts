@@ -13,13 +13,12 @@ export async function POST(req: NextRequest) {
 
   const { leagueId, week, teams, isDraft } = body;
 
-  if (!(await isLeagueCommissioner(leagueId))) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
   const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json({ error: 'Sign-in required' }, { status: 401 });
+  }
+  if (!(await isLeagueCommissioner(leagueId))) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
   const existing = await getRankings(leagueId, week);
@@ -40,8 +39,12 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const { leagueId, week } = await req.json() as { leagueId: string; week: number };
 
+  const session = await auth();
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: 'Sign-in required' }, { status: 401 });
+  }
   if (!(await isLeagueCommissioner(leagueId))) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
   try {
