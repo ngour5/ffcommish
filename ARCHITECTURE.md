@@ -95,7 +95,7 @@ lib/
   rankings.ts                        # buildRankingEntries(): joins LeagueRanking data with Sleeper data
   survivor.ts                        # computeSurvivorState()
   writers-notes.ts                   # buildWritersNotes(): per-team starter/bench/injury summary
-  config.ts                          # SURVIVOR_FINAL_WEEK, SEASON env parsing
+  config.ts                          # SEASON env parsing
 
 prisma/
   schema.prisma                      # User, Account, Session, VerificationToken, LeagueRanking

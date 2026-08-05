@@ -1,5 +1,4 @@
 import { getLeagueRosters, getLeagueUsers, getLeagueMatchups, getNFLState } from './sleeper';
-import { SURVIVOR_FINAL_WEEK } from './config';
 import type { Matchup } from './sleeper';
 
 export interface EliminatedTeam {
@@ -38,12 +37,13 @@ export async function computeSurvivorState(
   // in-progress or upcoming — we intentionally do not surface partial scores from it.
   const displayWeek = nflState.display_week;
   const isPastSeason = leagueSeason !== undefined && leagueSeason < nflState.season;
+  const finalWeek = totalTeams - 1;
   const completedWeeks = isPastSeason
-    ? Math.min(SURVIVOR_FINAL_WEEK, totalTeams - 1)
-    : Math.min(Math.max(displayWeek - 1, 0), SURVIVOR_FINAL_WEEK, totalTeams - 1);
+    ? finalWeek
+    : Math.min(Math.max(displayWeek - 1, 0), finalWeek);
   const currentWeek = isPastSeason
-    ? SURVIVOR_FINAL_WEEK + 1
-    : Math.min(Math.max(displayWeek, 1), SURVIVOR_FINAL_WEEK + 1);
+    ? finalWeek + 1
+    : Math.min(Math.max(displayWeek, 1), finalWeek + 1);
 
   const [rosters, users] = await Promise.all([
     getLeagueRosters(leagueId),
