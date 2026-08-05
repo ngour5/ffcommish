@@ -36,6 +36,9 @@ yarn-error.log*
 # vercel
 .vercel
 
+# legacy filesystem rankings — superseded by Postgres (Story 5)
+/data
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

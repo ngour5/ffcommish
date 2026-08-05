@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { getAllRankedWeeks, getRankings } from '@/lib/local-storage';
+import { getAllRankedWeeks, getRankings } from '@/lib/rankings-store';
 import { buildRankingEntries } from '@/lib/rankings';
 import { buildWritersNotes } from '@/lib/writers-notes';
 import { USE_MOCK_DATA, mockLeague, mockRosters, mockUsers, mockMatchups } from '@/lib/mock-data';
@@ -9,7 +9,7 @@ import WeekTabs from '@/components/rankings/WeekTabs';
 import TeamCard from '@/components/rankings/TeamCard';
 import RankingsEditor from '@/components/rankings/RankingsEditor';
 import CommissionerMenu from '@/components/rankings/CommissionerMenu';
-import type { WeekMeta } from '@/lib/local-storage';
+import type { WeekMeta } from '@/lib/rankings-store';
 
 interface Props {
   params: Promise<{ leagueId: string }>;
@@ -28,7 +28,7 @@ export default async function RankingsPage({ params, searchParams }: Props) {
     { week: 3, isDraft: false },
     { week: 4, isDraft: false },
   ];
-  const allRankedWeeks = USE_MOCK_DATA ? mockWeeksMeta : getAllRankedWeeks(leagueId);
+  const allRankedWeeks = USE_MOCK_DATA ? mockWeeksMeta : await getAllRankedWeeks(leagueId);
   // Viewers only see published weeks; commissioners see all (including drafts)
   const rankedWeeks = commish ? allRankedWeeks : allRankedWeeks.filter((w) => !w.isDraft);
 
@@ -76,8 +76,10 @@ export default async function RankingsPage({ params, searchParams }: Props) {
     const recordMap = new Map(rosters.map((r) => [r.roster_id, `${r.settings.wins}-${r.settings.losses}`]));
     const scoreMap = new Map(prevMatchups.map((m) => [m.roster_id, m.points]));
 
-    const previousData = getRankings(leagueId, selectedWeek - 1);
-    const draftData = getRankings(leagueId, selectedWeek);
+    const [previousData, draftData] = await Promise.all([
+      getRankings(leagueId, selectedWeek - 1),
+      getRankings(leagueId, selectedWeek),
+    ]);
 
     const prevRankMap = new Map<number, number>();
     if (previousData) {

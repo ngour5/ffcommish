@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { WeekMeta } from '@/lib/local-storage';
+import type { WeekMeta } from '@/lib/rankings-store';
 
 interface Props {
   weeks: WeekMeta[];
