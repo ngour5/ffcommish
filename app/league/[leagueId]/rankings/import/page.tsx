@@ -11,7 +11,7 @@ export default async function RankingsImportPage({ params, searchParams }: Props
   const [{ leagueId }, { rootLeagueId }] = await Promise.all([params, searchParams]);
 
   if (!(await isLeagueCommissioner(leagueId))) {
-    redirect(`/league/${leagueId}/rankings${rootLeagueId ? `?rootLeagueId=${rootLeagueId}` : ''}`);
+    redirect('/');
   }
 
   const backHref = rootLeagueId
