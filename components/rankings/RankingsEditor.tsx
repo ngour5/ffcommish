@@ -7,7 +7,7 @@ import type { TeamNotes, PlayerNote, InjuryNote } from '@/lib/writers-notes';
 interface TeamItem {
   rosterId: number;
   teamName: string;
-  ownerName: string;
+  owners: string[];
   record: string;
   score: number;
   rank: number;
@@ -154,7 +154,7 @@ export default function RankingsEditor({ leagueId, week, initialTeams, notesByRo
             rank: i + 1,
             description: t.description,
             teamName: t.teamName,
-            ownerName: t.ownerName,
+            owners: t.owners,
             record: t.record,
             score: t.score,
           })),
@@ -237,8 +237,8 @@ export default function RankingsEditor({ leagueId, week, initialTeams, notesByRo
                   <span className="text-sm text-gray-400">{team.record}</span>
                 </div>
                 <div className="flex items-center gap-3 mt-0.5 flex-wrap">
-                  {team.ownerName !== team.teamName && (
-                    <span className="text-sm text-gray-400">{team.ownerName}</span>
+                  {team.owners.length > 0 && team.owners.join(' & ') !== team.teamName && (
+                    <span className="text-sm text-gray-400">{team.owners.join(' & ')}</span>
                   )}
                   <span className="text-sm text-gray-400">{team.score.toFixed(1)} pts</span>
                   <DeltaBadge rank={index + 1} previousRank={team.previousRank} />

@@ -8,7 +8,7 @@ interface Props {
   backHref: string;
 }
 
-type ImportResult = { imported: number[]; warnings: string[] };
+type ImportResult = { imported: number[]; removed: number[]; warnings: string[] };
 
 export default function SheetImporter({ leagueId, backHref }: Props) {
   const router = useRouter();
@@ -141,6 +141,11 @@ export default function SheetImporter({ leagueId, backHref }: Props) {
         <div className="mt-5 space-y-3">
           <div className="bg-green-900/30 border border-green-700 text-green-300 px-4 py-3 rounded-lg text-sm">
             Imported weeks: {result.imported.join(', ')}
+            {result.removed.length > 0 && (
+              <div className="mt-1 text-gray-400">
+                Removed weeks not in sheet: {result.removed.join(', ')}
+              </div>
+            )}
           </div>
 
           {result.warnings.length > 0 && (

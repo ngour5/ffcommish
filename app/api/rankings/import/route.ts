@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import * as XLSX from 'xlsx';
 import { isLeagueCommissioner } from '@/lib/auth';
 import { auth } from '@/lib/auth-config';
-import { getRankings, saveRankings } from '@/lib/rankings-store';
+import { deleteRankings, getAllRankedWeeks, getRankings, saveRankings } from '@/lib/rankings-store';
 
 // Rank cell may be numeric (1) or text like "1 (+2)" or "1 (-1)"
 function parseRank(raw: unknown): number | null {
@@ -24,10 +24,15 @@ type ParsedTeam = {
   rank: number;
   description: string;
   teamName?: string;
-  ownerName: string;
+  owners: string[];
   record?: string;
   score?: number;
 };
+
+// Owner cells like "Alice & Bob" represent a co-owned team.
+function splitOwners(raw: string): string[] {
+  return raw.split('&').map((s) => s.trim()).filter(Boolean);
+}
 
 function extractTeams(
   rows: unknown[][],
@@ -55,9 +60,10 @@ function extractTeams(
     if (rankRaw === null && ownerRaw === null) continue;
 
     const rank = parseRank(rankRaw);
-    const ownerName = typeof ownerRaw === 'string' ? ownerRaw.trim() : null;
+    const ownerRawStr = typeof ownerRaw === 'string' ? ownerRaw.trim() : '';
+    const owners = ownerRawStr ? splitOwners(ownerRawStr) : [];
 
-    if (!rank || !ownerName) {
+    if (!rank || owners.length === 0) {
       warnings.push(`${weekLabel}, row ${i + 1}: skipped — missing rank or owner`);
       continue;
     }
@@ -67,11 +73,13 @@ function extractTeams(
     const teamName = typeof teamRaw === 'string' && teamRaw.trim() ? teamRaw.trim() : undefined;
 
     teams.push({
-      rosterId: nameToSyntheticId(ownerName),
+      rosterId: nameToSyntheticId(
+        [...owners].map((o) => o.toLowerCase()).sort().join('&'),
+      ),
       rank,
       description: typeof descRaw === 'string' ? descRaw.trim() : '',
       ...(teamName !== undefined && { teamName }),
-      ownerName,
+      owners,
       ...(record !== undefined && { record }),
       ...(score !== undefined && { score }),
     });
@@ -200,8 +208,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'No valid week data found', warnings }, { status: 400 });
   }
 
-  const imported: number[] = [];
+  // Importing is a full replace: any previously-stored week not present in
+  // the new sheet is removed so the DB matches the sheet exactly.
+  const existingWeeks = await getAllRankedWeeks(leagueId);
+  const removed: number[] = [];
+  for (const { week } of existingWeeks) {
+    if (!weekMap.has(week)) {
+      await deleteRankings(leagueId, week);
+      removed.push(week);
+    }
+  }
 
+  const imported: number[] = [];
   for (const [week, teams] of weekMap) {
     const existing = await getRankings(leagueId, week);
     await saveRankings(
@@ -217,5 +235,6 @@ export async function POST(req: NextRequest) {
   }
 
   imported.sort((a, b) => a - b);
-  return NextResponse.json({ imported, warnings });
+  removed.sort((a, b) => a - b);
+  return NextResponse.json({ imported, removed, warnings });
 }

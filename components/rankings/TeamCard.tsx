@@ -16,9 +16,16 @@ function DeltaBadge({ rank, previousRank }: { rank: number; previousRank: number
 }
 
 export default function TeamCard({ entry, leagueId, rootLeagueId }: Props) {
-  const ownerHref = rootLeagueId
-    ? `/league/${leagueId}/owner/${entry.rosterId}?rootLeagueId=${rootLeagueId}`
-    : `/league/${leagueId}/owner/${entry.rosterId}`;
+  const owners = entry.owners.length > 0 ? entry.owners : [entry.ownerName];
+  const isMultiOwner = owners.length > 1;
+
+  function hrefFor(owner: string) {
+    const params = new URLSearchParams();
+    if (isMultiOwner) params.set('name', owner);
+    if (rootLeagueId) params.set('rootLeagueId', rootLeagueId);
+    const qs = params.toString();
+    return `/league/${leagueId}/owner/${entry.rosterId}${qs ? `?${qs}` : ''}`;
+  }
 
   return (
     <div className="bg-gray-800 border border-gray-700 rounded-xl px-5 py-4 flex gap-5 items-start">
@@ -31,12 +38,19 @@ export default function TeamCard({ entry, leagueId, rootLeagueId }: Props) {
           <span className="text-sm text-gray-400">{entry.record}</span>
         </div>
         <div className="flex items-center gap-3 mt-0.5 flex-wrap">
-          <Link
-            href={ownerHref}
-            className="text-sm text-gray-300 underline underline-offset-2 decoration-gray-500 hover:text-green-400 hover:decoration-green-400 transition-colors"
-          >
-            {entry.ownerName}
-          </Link>
+          <span className="text-sm text-gray-300">
+            {owners.map((owner, i) => (
+              <span key={owner}>
+                {i > 0 && <span className="text-gray-500"> &amp; </span>}
+                <Link
+                  href={hrefFor(owner)}
+                  className="underline underline-offset-2 decoration-gray-500 hover:text-green-400 hover:decoration-green-400 transition-colors"
+                >
+                  {owner}
+                </Link>
+              </span>
+            ))}
+          </span>
           <span className="text-sm text-gray-400">{entry.score.toFixed(1)} pts</span>
           <DeltaBadge rank={entry.rank} previousRank={entry.previousRank} />
         </div>
