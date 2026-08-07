@@ -5,6 +5,7 @@ export interface TeamRankingEntry {
   rank: number;
   previousRank: number | null;
   teamName: string;
+  owners: string[];
   ownerName: string;
   record: string;
   score: number;
@@ -27,15 +28,20 @@ export async function buildRankingEntries(
   }
 
   return current.teams
-    .map((t) => ({
-      rosterId: t.rosterId,
-      rank: t.rank,
-      previousRank: previous ? (prevRankMap.get(t.rosterId) ?? null) : null,
-      teamName: t.teamName ?? t.ownerName ?? `Roster ${t.rosterId}`,
-      ownerName: t.ownerName ?? `Roster ${t.rosterId}`,
-      record: t.record ?? '—',
-      score: t.score ?? 0,
-      description: t.description,
-    }))
+    .map((t) => {
+      const owners = t.owners && t.owners.length > 0 ? t.owners : [`Roster ${t.rosterId}`];
+      const ownerName = owners.join(' & ');
+      return {
+        rosterId: t.rosterId,
+        rank: t.rank,
+        previousRank: previous ? (prevRankMap.get(t.rosterId) ?? null) : null,
+        teamName: t.teamName ?? ownerName,
+        owners,
+        ownerName,
+        record: t.record ?? '—',
+        score: t.score ?? 0,
+        description: t.description,
+      };
+    })
     .sort((a, b) => a.rank - b.rank);
 }

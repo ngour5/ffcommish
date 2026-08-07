@@ -86,7 +86,7 @@ components/
   rankings/
     CommissionerMenu.tsx             # ⋮ dropdown: Edit Week, Delete Week, + New Week, Import
     WeekTabs.tsx                     # Horizontal pill tabs for selecting a ranked week
-    TeamCard.tsx                     # Team row: rank, team name, owner (linked to Owner page), record, score, delta, description
+    TeamCard.tsx                     # Team row: rank, team name, owners (each linked separately; "&"-joined for co-owned teams), record, score, delta, description
     RankingsEditor.tsx               # Reorder, edit descriptions, save draft/publish
     WritersNotes.tsx                 # Collapsible reference panel
     SheetImporter.tsx                # File upload UI for .xlsx / .csv import
@@ -117,7 +117,7 @@ prisma/
 
 - **`User`** — email, name, image, `sleeperUsername`, `sleeperUserId`, standard `createdAt`/`updatedAt`. Auth.js requires `emailVerified DateTime?`.
 - **`Account`** / **`Session`** / **`VerificationToken`** — Auth.js adapter tables.
-- **`LeagueRanking`** — `{ leagueId, week }` unique; `data: Json` stores `{ teams, isDraft }`; `authorId` FK to `User`. Indexed on `leagueId` for `getAllRankedWeeks`.
+- **`LeagueRanking`** — `{ leagueId, week }` unique; `data: Json` stores `{ teams, isDraft }`; `authorId` FK to `User`. Indexed on `leagueId` for `getAllRankedWeeks`. Each team carries `owners: string[]` (co-owned teams from a sheet import — e.g. an owner cell `"Alice & Bob"` — are stored as `["Alice", "Bob"]`); older rows with a single `ownerName` string are normalized on read.
 
 `lib/rankings-store.ts` upserts on `(leagueId, week)` and always attributes the row to the current session's `User.id`.
 

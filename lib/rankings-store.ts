@@ -10,7 +10,7 @@ export interface RankingTeam {
   rank: number;
   description: string;
   teamName?: string;
-  ownerName?: string;
+  owners?: string[];
   record?: string;
   score?: number;
 }
@@ -28,6 +28,16 @@ interface StoredPayload {
   isDraft: boolean;
 }
 
+// Older records stored a single `ownerName` string. Normalize to `owners`.
+function normalizeTeam(t: RankingTeam & { ownerName?: string }): RankingTeam {
+  if (t.owners && t.owners.length > 0) return t;
+  if (t.ownerName) {
+    const owners = t.ownerName.split('&').map((s) => s.trim()).filter(Boolean);
+    return { ...t, owners: owners.length > 0 ? owners : [t.ownerName] };
+  }
+  return t;
+}
+
 export async function getRankings(leagueId: string, week: number): Promise<RankingData | null> {
   const row = await prisma.leagueRanking.findUnique({
     where: { leagueId_week: { leagueId, week } },
@@ -36,7 +46,7 @@ export async function getRankings(leagueId: string, week: number): Promise<Ranki
   const payload = row.data as unknown as StoredPayload;
   return {
     week: row.week,
-    teams: payload.teams ?? [],
+    teams: (payload.teams ?? []).map(normalizeTeam),
     isDraft: payload.isDraft ?? false,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

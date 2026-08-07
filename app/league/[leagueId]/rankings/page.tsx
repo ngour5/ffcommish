@@ -54,7 +54,13 @@ export default async function RankingsPage({ params, searchParams }: Props) {
     ]);
 
     const userMap = new Map(users.map((u) => [u.user_id, u]));
-    const ownerMap = new Map(rosters.map((r) => [r.roster_id, userMap.get(r.owner_id)?.display_name ?? `Roster ${r.roster_id}`]));
+    const ownersMap = new Map(rosters.map((r) => {
+      const ids = [r.owner_id, ...(r.co_owners ?? [])];
+      const names = ids
+        .map((id) => userMap.get(id)?.display_name)
+        .filter((n): n is string => !!n);
+      return [r.roster_id, names.length > 0 ? names : [`Roster ${r.roster_id}`]];
+    }));
     const teamNameMap = new Map(rosters.map((r) => {
       const u = userMap.get(r.owner_id);
       return [r.roster_id, u?.metadata?.team_name || u?.display_name || `Roster ${r.roster_id}`];
@@ -75,19 +81,31 @@ export default async function RankingsPage({ params, searchParams }: Props) {
     type TeamItem = {
       rosterId: number;
       teamName: string;
-      ownerName: string;
+      owners: string[];
       record: string;
       score: number;
       rank: number;
       description: string;
       previousRank: number | null;
     };
-    function buildTeam(rosterId: number, rank: number, description: string, previousRank: number | null, storedTeamName?: string): TeamItem {
-      const ownerName = ownerMap.get(rosterId) ?? `Roster ${rosterId}`;
+    function buildTeam(
+      rosterId: number,
+      rank: number,
+      description: string,
+      previousRank: number | null,
+      storedTeamName?: string,
+      storedOwners?: string[],
+    ): TeamItem {
+      const sleeperOwners = ownersMap.get(rosterId);
+      const owners = storedOwners && storedOwners.length > 0
+        ? storedOwners
+        : sleeperOwners && sleeperOwners.length > 0
+          ? sleeperOwners
+          : [`Roster ${rosterId}`];
       return {
         rosterId,
-        teamName: storedTeamName ?? teamNameMap.get(rosterId) ?? ownerName,
-        ownerName,
+        teamName: storedTeamName ?? teamNameMap.get(rosterId) ?? owners.join(' & '),
+        owners,
         record: recordMap.get(rosterId) ?? '—',
         score: scoreMap.get(rosterId) ?? 0,
         rank,
@@ -100,11 +118,11 @@ export default async function RankingsPage({ params, searchParams }: Props) {
     if (draftData) {
       initialTeams = [...draftData.teams]
         .sort((a, b) => a.rank - b.rank)
-        .map((t) => buildTeam(t.rosterId, t.rank, t.description, prevRankMap.get(t.rosterId) ?? null, t.teamName));
+        .map((t) => buildTeam(t.rosterId, t.rank, t.description, prevRankMap.get(t.rosterId) ?? null, t.teamName, t.owners));
     } else if (previousData) {
       initialTeams = [...previousData.teams]
         .sort((a, b) => a.rank - b.rank)
-        .map((t, i) => buildTeam(t.rosterId, i + 1, '', t.rank, t.teamName));
+        .map((t, i) => buildTeam(t.rosterId, i + 1, '', t.rank, t.teamName, t.owners));
     } else {
       initialTeams = rosters.map((r, i) => buildTeam(r.roster_id, i + 1, '', null));
     }

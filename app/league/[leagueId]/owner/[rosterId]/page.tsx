@@ -8,7 +8,18 @@ import OwnerRankingsChart, { type YearSeries } from '@/components/team/OwnerRank
 
 interface Props {
   params: Promise<{ leagueId: string; rosterId: string }>;
-  searchParams: Promise<{ rootLeagueId?: string }>;
+  searchParams: Promise<{ rootLeagueId?: string; name?: string }>;
+}
+
+function teamOwners(t: { owners?: string[]; ownerName?: string }): string[] {
+  if (t.owners && t.owners.length > 0) return t.owners;
+  if (t.ownerName) return t.ownerName.split('&').map((s) => s.trim()).filter(Boolean);
+  return [];
+}
+
+function ownersInclude(t: { owners?: string[]; ownerName?: string }, name: string): boolean {
+  const target = name.toLowerCase();
+  return teamOwners(t).some((o) => o.toLowerCase() === target);
 }
 
 async function findRosterIdInSeason(
@@ -19,7 +30,9 @@ async function findRosterIdInSeason(
   if (ownerSleeperId) {
     try {
       const yearRosters = await getLeagueRosters(yearLeagueId, { revalidate: 300 });
-      const match = yearRosters.find((r) => r.owner_id === ownerSleeperId);
+      const match = yearRosters.find(
+        (r) => r.owner_id === ownerSleeperId || (r.co_owners ?? []).includes(ownerSleeperId),
+      );
       if (match) return match.roster_id;
     } catch {
       // fall through to name-based match
@@ -30,7 +43,7 @@ async function findRosterIdInSeason(
     for (const meta of weekMetas) {
       const data = await getRankings(yearLeagueId, meta.week);
       if (!data) continue;
-      const match = data.teams.find((t) => (t.ownerName ?? '').toLowerCase() === ownerName.toLowerCase());
+      const match = data.teams.find((t) => ownersInclude(t, ownerName));
       if (match) return match.rosterId;
     }
   }
@@ -42,20 +55,27 @@ async function findRosterIdInSeason(
 async function buildSeriesForSeason(
   seasonLeagueId: string,
   seasonRosterId: number,
+  ownerNameHint: string | null,
 ): Promise<{ points: ChartPoint[]; teamCount: number }> {
   const metas = await getAllRankedWeeks(seasonLeagueId).catch(() => []);
   const publishedWeeks = metas.filter((m) => !m.isDraft).map((m) => m.week);
   const weekData = await Promise.all(publishedWeeks.map((w) => getRankings(seasonLeagueId, w)));
 
+  // Prefer matching by owner name so co-owned teams whose synthetic rosterId
+  // shifted between weeks (e.g. owner order flipped in a sheet import, or a
+  // co-owner joined/left mid-season) still line up on one owner's chart.
+  const matchTeam = (team: { rosterId: number; owners?: string[]; ownerName?: string }) =>
+    ownerNameHint ? ownersInclude(team, ownerNameHint) : team.rosterId === seasonRosterId;
+
   const points: ChartPoint[] = weekData
     .map((data, i) => {
       if (!data) return null;
-      const team = data.teams.find((t) => t.rosterId === seasonRosterId);
+      const team = data.teams.find(matchTeam);
       if (!team) return null;
       return {
         week: publishedWeeks[i],
         rank: team.rank,
-        teamName: team.teamName ?? team.ownerName ?? `Roster ${seasonRosterId}`,
+        teamName: team.teamName ?? (teamOwners(team).join(' & ') || `Roster ${seasonRosterId}`),
         record: team.record ?? '—',
         score: team.score ?? 0,
       };
@@ -67,10 +87,11 @@ async function buildSeriesForSeason(
 }
 
 export default async function OwnerPage({ params, searchParams }: Props) {
-  const [{ leagueId, rosterId: rosterIdParam }, { rootLeagueId }] = await Promise.all([
+  const [{ leagueId, rosterId: rosterIdParam }, { rootLeagueId, name: nameParam }] = await Promise.all([
     params,
     searchParams,
   ]);
+  const focusedOwnerName = nameParam?.trim() || null;
   const rosterId = parseInt(rosterIdParam, 10);
   if (Number.isNaN(rosterId)) notFound();
 
@@ -85,7 +106,16 @@ export default async function OwnerPage({ params, searchParams }: Props) {
   ]);
 
   const roster = rosters.find((r) => r.roster_id === rosterId);
-  const owner = roster ? users.find((u) => u.user_id === roster.owner_id) : undefined;
+  // If ?name= narrows to a specific co-owner, prefer that user for the header /
+  // cross-season resolution; otherwise fall back to the roster's primary owner.
+  const rosterUserIds = roster ? [roster.owner_id, ...(roster.co_owners ?? [])] : [];
+  const rosterUsers = rosterUserIds
+    .map((id) => users.find((u) => u.user_id === id))
+    .filter((u): u is (typeof users)[number] => !!u);
+  const focusedUser = focusedOwnerName
+    ? rosterUsers.find((u) => u.display_name.toLowerCase() === focusedOwnerName.toLowerCase())
+    : undefined;
+  const owner = focusedUser ?? rosterUsers[0];
 
   // Resolve the rosterId this owner maps to in each season of the chain, then
   // fetch every season's rank series in parallel so the year selector can
@@ -108,14 +138,22 @@ export default async function OwnerPage({ params, searchParams }: Props) {
   );
 
   // Grab a storedTeam fallback for the header name/avatar so we know ownerName.
-  const currentSeries = await buildSeriesForSeason(leagueId, rosterId);
+  const currentSeries = await buildSeriesForSeason(leagueId, rosterId, focusedOwnerName);
   const storedTeam = (await getRankings(
     leagueId,
     (await getAllRankedWeeks(leagueId)).filter((m) => !m.isDraft).at(-1)?.week ?? 0,
   ))?.teams.find((t) => t.rosterId === rosterId);
 
+  const storedOwners = storedTeam ? teamOwners(storedTeam) : [];
+  const sleeperOwnersJoined = rosterUsers.length > 0
+    ? rosterUsers.map((u) => u.display_name).join(' & ')
+    : null;
+  const storedOwnersJoined = storedOwners.length > 0 ? storedOwners.join(' & ') : null;
   const ownerName =
-    owner?.display_name ?? storedTeam?.ownerName ?? (roster ? `Roster ${rosterId}` : null);
+    focusedOwnerName ??
+    sleeperOwnersJoined ??
+    storedOwnersJoined ??
+    (roster ? `Roster ${rosterId}` : null);
   const teamName =
     owner?.metadata?.team_name || storedTeam?.teamName || ownerName || `Roster ${rosterId}`;
 
@@ -146,7 +184,7 @@ export default async function OwnerPage({ params, searchParams }: Props) {
           points: currentSeries.points,
         };
       }
-      const series = await buildSeriesForSeason(yearLeagueId, seasonRosterId);
+      const series = await buildSeriesForSeason(yearLeagueId, seasonRosterId, focusedOwnerName);
       return {
         season,
         leagueId: yearLeagueId,
@@ -183,7 +221,9 @@ export default async function OwnerPage({ params, searchParams }: Props) {
       if (owner?.user_id) {
         const otherOwner = otherUsers.find((u) => u.user_id === owner.user_id);
         if (otherOwner) {
-          const r = otherRosters.find((r) => r.owner_id === otherOwner.user_id);
+          const r = otherRosters.find(
+            (r) => r.owner_id === otherOwner.user_id || (r.co_owners ?? []).includes(otherOwner.user_id),
+          );
           if (r) otherRosterId = r.roster_id;
         }
       }

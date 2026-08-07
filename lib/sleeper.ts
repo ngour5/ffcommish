@@ -85,6 +85,7 @@ export async function getLeagueChain(
 export interface Roster {
   roster_id: number;
   owner_id: string;
+  co_owners: string[] | null;
   settings: {
     wins: number;
     losses: number;

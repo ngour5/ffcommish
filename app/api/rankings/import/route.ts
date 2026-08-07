@@ -24,10 +24,15 @@ type ParsedTeam = {
   rank: number;
   description: string;
   teamName?: string;
-  ownerName: string;
+  owners: string[];
   record?: string;
   score?: number;
 };
+
+// Owner cells like "Alice & Bob" represent a co-owned team.
+function splitOwners(raw: string): string[] {
+  return raw.split('&').map((s) => s.trim()).filter(Boolean);
+}
 
 function extractTeams(
   rows: unknown[][],
@@ -55,9 +60,10 @@ function extractTeams(
     if (rankRaw === null && ownerRaw === null) continue;
 
     const rank = parseRank(rankRaw);
-    const ownerName = typeof ownerRaw === 'string' ? ownerRaw.trim() : null;
+    const ownerRawStr = typeof ownerRaw === 'string' ? ownerRaw.trim() : '';
+    const owners = ownerRawStr ? splitOwners(ownerRawStr) : [];
 
-    if (!rank || !ownerName) {
+    if (!rank || owners.length === 0) {
       warnings.push(`${weekLabel}, row ${i + 1}: skipped — missing rank or owner`);
       continue;
     }
@@ -67,11 +73,13 @@ function extractTeams(
     const teamName = typeof teamRaw === 'string' && teamRaw.trim() ? teamRaw.trim() : undefined;
 
     teams.push({
-      rosterId: nameToSyntheticId(ownerName),
+      rosterId: nameToSyntheticId(
+        [...owners].map((o) => o.toLowerCase()).sort().join('&'),
+      ),
       rank,
       description: typeof descRaw === 'string' ? descRaw.trim() : '',
       ...(teamName !== undefined && { teamName }),
-      ownerName,
+      owners,
       ...(record !== undefined && { record }),
       ...(score !== undefined && { score }),
     });

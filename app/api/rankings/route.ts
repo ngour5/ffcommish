@@ -12,7 +12,7 @@ export async function POST(req: NextRequest) {
       rank: number;
       description: string;
       teamName?: string;
-      ownerName?: string;
+      owners?: string[];
       record?: string;
       score?: number;
     }>;
