@@ -3,7 +3,8 @@ import { notFound } from 'next/navigation';
 import { getLeague, getLeagueChain, getLeagueRosters, getLeagueUsers } from '@/lib/sleeper';
 import { getAllRankedWeeks, getRankings } from '@/lib/rankings-store';
 import { getRecentLeagueIds } from '@/lib/recent-leagues';
-import RankingChart, { type ChartPoint } from '@/components/team/RankingChart';
+import type { ChartPoint } from '@/components/team/RankingChart';
+import OwnerRankingsChart, { type YearSeries } from '@/components/team/OwnerRankingsChart';
 
 interface Props {
   params: Promise<{ leagueId: string; rosterId: string }>;
@@ -36,6 +37,35 @@ async function findRosterIdInSeason(
   return null;
 }
 
+// Assemble the chart series for one (leagueId, rosterId) pair by reading
+// every published week from the DB.
+async function buildSeriesForSeason(
+  seasonLeagueId: string,
+  seasonRosterId: number,
+): Promise<{ points: ChartPoint[]; teamCount: number }> {
+  const metas = await getAllRankedWeeks(seasonLeagueId).catch(() => []);
+  const publishedWeeks = metas.filter((m) => !m.isDraft).map((m) => m.week);
+  const weekData = await Promise.all(publishedWeeks.map((w) => getRankings(seasonLeagueId, w)));
+
+  const points: ChartPoint[] = weekData
+    .map((data, i) => {
+      if (!data) return null;
+      const team = data.teams.find((t) => t.rosterId === seasonRosterId);
+      if (!team) return null;
+      return {
+        week: publishedWeeks[i],
+        rank: team.rank,
+        teamName: team.teamName ?? team.ownerName ?? `Roster ${seasonRosterId}`,
+        record: team.record ?? '—',
+        score: team.score ?? 0,
+      };
+    })
+    .filter((p): p is ChartPoint => p !== null);
+
+  const teamCount = weekData.find((d) => d)?.teams.length ?? 0;
+  return { points, teamCount };
+}
+
 export default async function OwnerPage({ params, searchParams }: Props) {
   const [{ leagueId, rosterId: rosterIdParam }, { rootLeagueId }] = await Promise.all([
     params,
@@ -46,49 +76,86 @@ export default async function OwnerPage({ params, searchParams }: Props) {
 
   const chainRootId = rootLeagueId ?? leagueId;
 
-  const [league, rosters, users, chain, weekMetas, recentLeagueIds] = await Promise.all([
+  const [league, rosters, users, chain, recentLeagueIds] = await Promise.all([
     getLeague(leagueId, { revalidate: 300 }),
     getLeagueRosters(leagueId, { revalidate: 300 }),
     getLeagueUsers(leagueId, { revalidate: 300 }),
     getLeagueChain(chainRootId, { revalidate: 300 }),
-    getAllRankedWeeks(leagueId),
     getRecentLeagueIds(),
   ]);
 
-  // Rank per week for this roster (published only). Also lets us fall back to
-  // stored owner/team name when the rosterId isn't a real Sleeper roster (i.e.
-  // an imported historical week where rosterId is a synthetic hash of the name).
-  const publishedWeeks = weekMetas.filter((w) => !w.isDraft).map((w) => w.week);
-  const weekData = await Promise.all(publishedWeeks.map((w) => getRankings(leagueId, w)));
-
-  const chartPoints: ChartPoint[] = weekData
-    .map((data, i) => {
-      if (!data) return null;
-      const team = data.teams.find((t) => t.rosterId === rosterId);
-      if (!team) return null;
-      return {
-        week: publishedWeeks[i],
-        rank: team.rank,
-        teamName: team.teamName ?? team.ownerName ?? `Roster ${rosterId}`,
-        record: team.record ?? '—',
-        score: team.score ?? 0,
-      };
-    })
-    .filter((p): p is ChartPoint => p !== null);
-
-  const storedTeam = weekData
-    .flatMap((d) => (d?.teams ?? []))
-    .find((t) => t.rosterId === rosterId);
-
   const roster = rosters.find((r) => r.roster_id === rosterId);
   const owner = roster ? users.find((u) => u.user_id === roster.owner_id) : undefined;
+
+  // Resolve the rosterId this owner maps to in each season of the chain, then
+  // fetch every season's rank series in parallel so the year selector can
+  // switch charts client-side without a page navigation.
+  const perSeason = await Promise.all(
+    chain.map(async ({ season, leagueId: yearLeagueId }) => {
+      const seasonRosterId =
+        yearLeagueId === leagueId
+          ? rosterId
+          : await findRosterIdInSeason(
+              yearLeagueId,
+              owner?.user_id ?? null,
+              // ownerName is filled in below once we know it — for the initial
+              // resolution pass we can only match by Sleeper user_id. Name-based
+              // match is retried in a second pass below.
+              null,
+            );
+      return { season, leagueId: yearLeagueId, seasonRosterId };
+    }),
+  );
+
+  // Grab a storedTeam fallback for the header name/avatar so we know ownerName.
+  const currentSeries = await buildSeriesForSeason(leagueId, rosterId);
+  const storedTeam = (await getRankings(
+    leagueId,
+    (await getAllRankedWeeks(leagueId)).filter((m) => !m.isDraft).at(-1)?.week ?? 0,
+  ))?.teams.find((t) => t.rosterId === rosterId);
 
   const ownerName =
     owner?.display_name ?? storedTeam?.ownerName ?? (roster ? `Roster ${rosterId}` : null);
   const teamName =
     owner?.metadata?.team_name || storedTeam?.teamName || ownerName || `Roster ${rosterId}`;
 
-  if (!roster && !storedTeam) notFound();
+  if (!roster && !storedTeam && currentSeries.points.length === 0) notFound();
+
+  // Second pass: for any chain season we couldn't resolve by user_id, retry
+  // name-based lookup now that ownerName is known.
+  const resolvedPerSeason = await Promise.all(
+    perSeason.map(async (entry) => {
+      if (entry.seasonRosterId !== null) return entry;
+      if (!ownerName) return entry;
+      const seasonRosterId = await findRosterIdInSeason(entry.leagueId, null, ownerName);
+      return { ...entry, seasonRosterId };
+    }),
+  );
+
+  const years: YearSeries[] = await Promise.all(
+    resolvedPerSeason.map(async ({ season, leagueId: yearLeagueId, seasonRosterId }) => {
+      if (seasonRosterId === null) {
+        return { season, leagueId: yearLeagueId, hasData: false, teamCount: 0, points: [] };
+      }
+      if (yearLeagueId === leagueId) {
+        return {
+          season,
+          leagueId: yearLeagueId,
+          hasData: currentSeries.points.length > 0,
+          teamCount: currentSeries.teamCount || rosters.length,
+          points: currentSeries.points,
+        };
+      }
+      const series = await buildSeriesForSeason(yearLeagueId, seasonRosterId);
+      return {
+        season,
+        leagueId: yearLeagueId,
+        hasData: series.points.length > 0,
+        teamCount: series.teamCount,
+        points: series.points,
+      };
+    }),
+  );
 
   const ownerAvatar = owner?.avatar
     ? `https://sleepercdn.com/avatars/thumbs/${owner.avatar}`
@@ -97,8 +164,7 @@ export default async function OwnerPage({ params, searchParams }: Props) {
       : null;
 
   // League selector — leagues from the viewer's recent_leagues cookie where
-  // this owner also plays, collapsing chain-linked seasons into one entry
-  // (represented by the leagueId the viewer used to reach here for that chain).
+  // this owner also plays.
   const chainIds = new Set(chain.map((c) => c.leagueId));
   const otherRecentIds = recentLeagueIds.filter((id) => !chainIds.has(id));
 
@@ -130,28 +196,9 @@ export default async function OwnerPage({ params, searchParams }: Props) {
     }),
   );
 
-  const yearLinks =
-    chain.length > 1
-      ? await Promise.all(
-          chain.map(async ({ season, leagueId: yearLeagueId }) => {
-            if (yearLeagueId === leagueId) {
-              return { season, leagueId: yearLeagueId, rosterId };
-            }
-            const yearRosterId = await findRosterIdInSeason(
-              yearLeagueId,
-              owner?.user_id ?? null,
-              ownerName,
-            );
-            return { season, leagueId: yearLeagueId, rosterId: yearRosterId };
-          }),
-        )
-      : [];
-
   const backHref = rootLeagueId
     ? `/league/${leagueId}/rankings?rootLeagueId=${rootLeagueId}`
     : `/league/${leagueId}/rankings`;
-
-  const teamCount = rosters.length || (weekData[0]?.teams.length ?? 0);
 
   return (
     <main className="flex-1 flex flex-col items-center px-4 py-16">
@@ -208,41 +255,8 @@ export default async function OwnerPage({ params, searchParams }: Props) {
             <span className="font-semibold text-white">Power Rankings</span>
             <span className="text-gray-400 group-open:rotate-180 transition-transform">▾</span>
           </summary>
-          <div className="border-t border-gray-700 px-5 py-5 flex flex-col gap-5">
-            {yearLinks.length > 1 && (
-              <div className="flex gap-2 overflow-x-auto pb-1">
-                {yearLinks.map(({ season, leagueId: yearLeagueId, rosterId: yearRosterId }) => {
-                  const active = yearLeagueId === leagueId;
-                  if (yearRosterId === null) {
-                    return (
-                      <span
-                        key={season}
-                        className="px-4 py-1.5 rounded-full text-sm font-medium bg-gray-800 text-gray-600 cursor-not-allowed flex-shrink-0"
-                        title="No rankings for this owner in this season"
-                      >
-                        {season}
-                      </span>
-                    );
-                  }
-                  const href =
-                    yearLeagueId === chainRootId
-                      ? `/league/${yearLeagueId}/owner/${yearRosterId}`
-                      : `/league/${yearLeagueId}/owner/${yearRosterId}?rootLeagueId=${chainRootId}`;
-                  return (
-                    <Link
-                      key={season}
-                      href={href}
-                      className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors flex-shrink-0 ${
-                        active ? 'bg-green-600 text-white' : 'bg-gray-700 text-gray-300 hover:text-white'
-                      }`}
-                    >
-                      {season}
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
-            <RankingChart points={chartPoints} teamCount={teamCount} />
+          <div className="border-t border-gray-700 px-5 py-5">
+            <OwnerRankingsChart years={years} initialLeagueId={leagueId} />
           </div>
         </details>
       </div>
