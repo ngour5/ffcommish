@@ -1,36 +1,26 @@
 'use client';
 
-import { useState } from 'react';
-import type { LeagueWithFlag } from '@/lib/leagues';
-import { LeagueCard } from './LeagueCard';
+import { useState, useTransition } from 'react';
+import { addLeagueAction } from '@/app/actions/recent-leagues';
 
-export function HomeSearch({ submitLabel }: { submitLabel: string }) {
-  const [username, setUsername] = useState('');
-  const [leagues, setLeagues] = useState<LeagueWithFlag[] | null>(null);
-  const [loading, setLoading] = useState(false);
+export function HomeSearch({ submitLabel = 'Add league' }: { submitLabel?: string }) {
+  const [leagueId, setLeagueId] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
 
-  async function handleSubmit(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!username.trim()) return;
-
-    setLoading(true);
+    const id = leagueId.trim();
+    if (!id) return;
     setError(null);
-    setLeagues(null);
-
-    try {
-      const res = await fetch(`/api/leagues?username=${encodeURIComponent(username.trim())}`);
+    startTransition(async () => {
+      const res = await addLeagueAction(id);
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || 'Failed to fetch leagues');
+        setError(res.error);
+      } else {
+        setLeagueId('');
       }
-      const data: LeagueWithFlag[] = await res.json();
-      setLeagues(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong');
-    } finally {
-      setLoading(false);
-    }
+    });
   }
 
   return (
@@ -38,35 +28,24 @@ export function HomeSearch({ submitLabel }: { submitLabel: string }) {
       <form onSubmit={handleSubmit} className="flex gap-3 mb-8">
         <input
           type="text"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          placeholder="Sleeper username"
+          value={leagueId}
+          onChange={(e) => setLeagueId(e.target.value)}
+          placeholder="Sleeper league ID"
+          inputMode="numeric"
           className="flex-1 bg-gray-800 border border-gray-700 rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-green-500 transition-colors"
         />
         <button
           type="submit"
-          disabled={loading || !username.trim()}
+          disabled={pending || !leagueId.trim()}
           className="bg-green-600 hover:bg-green-500 disabled:bg-gray-700 disabled:text-gray-500 text-white font-semibold px-6 py-3 rounded-lg transition-colors"
         >
-          {loading ? 'Loading...' : submitLabel}
+          {pending ? 'Loading...' : submitLabel}
         </button>
       </form>
 
       {error && (
         <div className="bg-red-900/40 border border-red-700 text-red-300 px-4 py-3 rounded-lg mb-6">
           {error}
-        </div>
-      )}
-
-      {leagues !== null && leagues.length === 0 && (
-        <p className="text-gray-400 text-center">No leagues found for this user.</p>
-      )}
-
-      {leagues !== null && leagues.length > 0 && (
-        <div className="flex flex-col gap-3">
-          {leagues.map((league) => (
-            <LeagueCard key={league.league_id} league={league} />
-          ))}
         </div>
       )}
     </>

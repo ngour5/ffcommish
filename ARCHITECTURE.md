@@ -17,18 +17,20 @@
 Two IDs live on a signed-in user:
 
 - **`User.id`** — Auth.js's internal user id, used as the `authorId` foreign key on `LeagueRanking`.
-- **`User.sleeperUserId`** — the Sleeper user id linked to the account. Used to look up leagues (`getUserLeagues`) and to check `is_owner` for the commissioner permission.
+- **`User.sleeperUserId`** — the Sleeper user id linked to the account. Used to check `is_owner` for the commissioner permission (badge + write access).
 
 `session.user` is enriched in `lib/auth-config.ts` so server components can read `id`, `sleeperUsername`, and `sleeperUserId` off the session without extra DB round-trips.
+
+The home page is league-ID-driven, not user-driven: recent league IDs are kept in a `recent_leagues` cookie (JSON array, 1-year max-age, capped at 20) via `lib/recent-leagues.ts`. On each render the server fetches each league from Sleeper and, if a Sleeper account is linked, computes `isCommissioner` per league. There is no server-side persistence of the user's league list.
 
 ## Auth flow
 
 1. User clicks **Sign in with Google** in the header (`components/UserMenu.tsx`). Auth.js handles the OAuth handshake and writes `User`/`Account`/`Session` rows.
-2. On first visit, `/account` (or the home-page search) prompts for a Sleeper username. `POST /api/user/sleeper-username` resolves it via `getUser(username)` and persists `sleeperUsername` + `sleeperUserId`. `GET /api/leagues?username=…` will also auto-save if the signed-in user hasn't linked one yet.
+2. `/account` prompts for a Sleeper username. `POST /api/user/sleeper-username` resolves it via `getUser(username)` and persists `sleeperUsername` + `sleeperUserId`.
 3. `isLeagueCommissioner(leagueId)` (`lib/auth.ts`) reads `sleeperUserId` from `auth()` and checks that Sleeper's `getLeagueUsers(leagueId)` includes a matching entry with `is_owner === true`.
 4. `/league/{id}/rankings/edit` and `/league/{id}/rankings/import` redirect non-commissioners to `/`. `POST/DELETE /api/rankings` and `/api/rankings/import` return **401** when unsigned and **403** when signed-in but not a commissioner.
 
-Anonymous visitors can still `GET /api/leagues?username=…` and read any `/league/{id}/rankings` page — sharing is public by URL, not gated.
+Anonymous visitors can add and view any league by ID — sharing is public by URL, not gated.
 
 ## Data flow
 
@@ -37,9 +39,9 @@ Sleeper API
     │
     └── lib/sleeper.ts (typed fetch wrappers)
             │
-            ├── app/api/leagues/route.ts             (username → leagues list)
             ├── app/api/user/sleeper-username/route.ts (resolve + persist)
-            ├── lib/leagues.ts                       (getLeaguesForSleeperUser)
+            ├── app/actions/recent-leagues.ts        (server actions to add/remove league IDs from cookie)
+            ├── lib/leagues.ts                       (getLeagueWithFlag / getLeaguesByIds)
             └── lib/rankings.ts, survivor.ts, writers-notes.ts
                 (called directly from server components)
 
@@ -58,11 +60,11 @@ Postgres (Neon) via Prisma
 ```
 app/
   layout.tsx                         # Root layout + <UserMenu> in header
-  page.tsx                           # Signed-in → league dashboard; signed-out → Sleeper username search
+  page.tsx                           # League-ID entry + list of recent leagues from cookie
   account/page.tsx                   # Link/change the Sleeper username on the current account
+  actions/recent-leagues.ts          # 'use server' add/remove for the recent_leagues cookie
   api/
     auth/[...nextauth]/route.ts      # Auth.js v5 handlers (Google)
-    leagues/route.ts                 # GET leagues for a username; auto-saves username onto signed-in user
     user/sleeper-username/route.ts   # POST to explicitly set/change the linked Sleeper username
     rankings/route.ts                # POST = save/publish week, DELETE = remove week (auth + commissioner)
     rankings/import/route.ts         # POST = bulk import .xlsx / .csv (auth + commissioner)
@@ -75,7 +77,8 @@ app/
 
 components/
   UserMenu.tsx                       # "Sign in with Google" / avatar dropdown with "Sign out"
-  HomeSearch.tsx                     # Client-side username search form (POSTs to /api/leagues)
+  HomeSearch.tsx                     # Client form that POSTs a league ID into the recent_leagues cookie
+  RemoveLeagueButton.tsx             # Client button that removes a league ID from the cookie
   LeagueCard.tsx                     # League tile used on the home dashboard and search results
   rankings/
     CommissionerMenu.tsx             # ⋮ dropdown: Edit Week, Delete Week, + New Week, Import
@@ -90,7 +93,8 @@ lib/
   db.ts                              # PrismaClient singleton (dev hot-reload safe)
   auth-config.ts                     # Auth.js config (Google provider, PrismaAdapter, session callback)
   auth.ts                            # isLeagueCommissioner() using session.sleeperUserId
-  leagues.ts                         # getLeaguesForSleeperUser() shared by dashboard + API route
+  leagues.ts                         # getLeagueWithFlag / getLeaguesByIds — fetch by league ID + commissioner flag
+  recent-leagues.ts                  # read/write the recent_leagues cookie (server-only)
   rankings-store.ts                  # Prisma-backed LeagueRanking CRUD
   rankings.ts                        # buildRankingEntries(): reads LeagueRanking snapshot only (no Sleeper calls)
   survivor.ts                        # computeSurvivorState()

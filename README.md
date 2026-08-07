@@ -4,15 +4,16 @@ A web app for writing and sharing weekly fantasy football power rankings, synced
 
 ## What it does
 
-- Sign in with Google, link your Sleeper username once, and land on a dashboard of your leagues on every return visit.
+- Paste a Sleeper league ID on the home page to add it to your list. Recent leagues persist in a browser cookie, so they stick around across visits — no sign-in required.
+- Sign in with Google and link a Sleeper username on `/account` to get the commissioner badge (and edit access) on leagues where you're the owner.
 - **Power Rankings** — write weekly rankings with commentary and share a read-only, public link with leaguemates. Viewers can browse past weeks via the week tabs; commissioners get a ⋮ menu to edit, delete, add weeks, and import from a spreadsheet.
 - **Survivor** — auto-computes weekly eliminations from Sleeper matchup data. Each week the lowest-scoring remaining team is knocked out; eliminations only lock in once Sleeper marks the week finalized (typically Tuesday morning), so mid-week the page shows "awaiting scores".
 - **Writer's Notes** — collapsible reference panel on the edit page: top/bottom starters, top bench player, and injury flags per team.
 
 ## Access model
 
-- **Anonymous** — can view any `/league/{leagueId}/rankings` page shared with them. No sign-in required.
-- **Signed-in** — gets a personal dashboard at `/` with their linked Sleeper leagues. Can update their Sleeper username at `/account`.
+- **Anonymous** — can add any league by ID on the home page and view its `/league/{leagueId}/rankings`. Recent leagues live in a `recent_leagues` cookie.
+- **Signed-in** — same home page, but leagues where their linked Sleeper user is the owner get a "Commissioner" badge. Sleeper username is linked at `/account`.
 - **Commissioner** — a signed-in user whose linked Sleeper user is `is_owner === true` in a given league. Only they can edit / import / delete rankings for that league.
 
 ## Running locally
