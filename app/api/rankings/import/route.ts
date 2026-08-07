@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import * as XLSX from 'xlsx';
 import { isLeagueCommissioner } from '@/lib/auth';
 import { auth } from '@/lib/auth-config';
-import { getRankings, saveRankings } from '@/lib/rankings-store';
+import { deleteRankings, getAllRankedWeeks, getRankings, saveRankings } from '@/lib/rankings-store';
 
 // Rank cell may be numeric (1) or text like "1 (+2)" or "1 (-1)"
 function parseRank(raw: unknown): number | null {
@@ -208,8 +208,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'No valid week data found', warnings }, { status: 400 });
   }
 
-  const imported: number[] = [];
+  // Importing is a full replace: any previously-stored week not present in
+  // the new sheet is removed so the DB matches the sheet exactly.
+  const existingWeeks = await getAllRankedWeeks(leagueId);
+  const removed: number[] = [];
+  for (const { week } of existingWeeks) {
+    if (!weekMap.has(week)) {
+      await deleteRankings(leagueId, week);
+      removed.push(week);
+    }
+  }
 
+  const imported: number[] = [];
   for (const [week, teams] of weekMap) {
     const existing = await getRankings(leagueId, week);
     await saveRankings(
@@ -225,5 +235,6 @@ export async function POST(req: NextRequest) {
   }
 
   imported.sort((a, b) => a - b);
-  return NextResponse.json({ imported, warnings });
+  removed.sort((a, b) => a - b);
+  return NextResponse.json({ imported, removed, warnings });
 }
