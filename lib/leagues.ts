@@ -1,4 +1,4 @@
-import { getUserLeagues, getLeagueUsers, getNFLState } from './sleeper';
+import { getLeague, getLeagueUsers } from './sleeper';
 
 export interface LeagueWithFlag {
   league_id: string;
@@ -10,23 +10,36 @@ export interface LeagueWithFlag {
   isCommissioner: boolean;
 }
 
-export async function getLeaguesForSleeperUser(sleeperUserId: string): Promise<LeagueWithFlag[]> {
-  const nflState = await getNFLState();
-  const leagues = await getUserLeagues(sleeperUserId, nflState.season);
-  const leagueUsersAll = await Promise.all(leagues.map((l) => getLeagueUsers(l.league_id)));
+export async function getLeagueWithFlag(
+  leagueId: string,
+  sleeperUserId: string | null
+): Promise<LeagueWithFlag | null> {
+  try {
+    const league = await getLeague(leagueId);
+    if (!league) return null;
+    let isCommissioner = false;
+    if (sleeperUserId) {
+      const users = await getLeagueUsers(leagueId);
+      isCommissioner = users.some((u) => u.user_id === sleeperUserId && u.is_owner === true);
+    }
+    return {
+      league_id: league.league_id,
+      name: league.name,
+      season: league.season,
+      total_rosters: league.total_rosters,
+      status: league.status,
+      avatar: league.avatar,
+      isCommissioner,
+    };
+  } catch {
+    return null;
+  }
+}
 
-  const withFlag: LeagueWithFlag[] = leagues.map((league, i) => ({
-    league_id: league.league_id,
-    name: league.name,
-    season: league.season,
-    total_rosters: league.total_rosters,
-    status: league.status,
-    avatar: league.avatar,
-    isCommissioner: leagueUsersAll[i].some(
-      (u) => u.user_id === sleeperUserId && u.is_owner === true
-    ),
-  }));
-
-  withFlag.sort((a, b) => (b.isCommissioner ? 1 : 0) - (a.isCommissioner ? 1 : 0));
-  return withFlag;
+export async function getLeaguesByIds(
+  leagueIds: string[],
+  sleeperUserId: string | null
+): Promise<LeagueWithFlag[]> {
+  const results = await Promise.all(leagueIds.map((id) => getLeagueWithFlag(id, sleeperUserId)));
+  return results.filter((l): l is LeagueWithFlag => l !== null);
 }
