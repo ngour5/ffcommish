@@ -7,6 +7,7 @@ A web app for writing and sharing weekly fantasy football power rankings, synced
 - Paste a Sleeper league ID on the home page to add it to your list. Recent leagues persist in a browser cookie, so they stick around across visits — no sign-in required.
 - Sign in with Google and link a Sleeper username on `/account` to get the commissioner badge (and edit access) on leagues where you're the owner.
 - **Power Rankings** — write weekly rankings with commentary and share a read-only, public link with leaguemates. Viewers can browse past weeks via the week tabs; commissioners get a ⋮ menu to edit, delete, add weeks, and import from a spreadsheet.
+- **Team Home** — click a team name in the rankings to see the owner, league, a per-season year nav, and a chart of that team's rank per week.
 - **Survivor** — auto-computes weekly eliminations from Sleeper matchup data. Each week the lowest-scoring remaining team is knocked out; eliminations only lock in once Sleeper marks the week finalized (typically Tuesday morning), so mid-week the page shows "awaiting scores".
 - **Writer's Notes** — collapsible reference panel on the edit page: top/bottom starters, top bench player, and injury flags per team.
 
@@ -18,26 +19,75 @@ A web app for writing and sharing weekly fantasy football power rankings, synced
 
 ## Running locally
 
+### Prerequisites
+
+- **Node.js 20+** and npm
+- A **Postgres database** — the project is built for [Neon](https://neon.tech) (free tier is fine), but any Postgres 14+ works
+- A **Google OAuth 2.0 client** for sign-in (see setup below)
+
+### 1. Install
+
 ```bash
+git clone https://github.com/ngour5/ffcommish.git
+cd ffcommish
 npm install
-cp .env.example .env.local            # fill in the values below
-npm run db:migrate                    # apply Prisma migrations to Neon
+```
+
+### 2. Create a Google OAuth client
+
+1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), create a new **OAuth 2.0 Client ID** of type "Web application".
+2. Add authorized redirect URI: `http://localhost:3000/api/auth/callback/google`
+3. Copy the client ID and secret for the next step.
+
+### 3. Configure environment variables
+
+```bash
+cp .env.example .env.local
+```
+
+Fill in `.env.local`:
+
+| Variable | How to get it |
+|---|---|
+| `DATABASE_URL` | Neon's **pooled** connection string (used at runtime) |
+| `DATABASE_URL_UNPOOLED` | Neon's **direct** connection string (used by Prisma migrations) |
+| `AUTH_SECRET` | Run `openssl rand -base64 32` |
+| `AUTH_GOOGLE_ID` | From step 2 |
+| `AUTH_GOOGLE_SECRET` | From step 2 |
+
+If you're on the Vercel project already, `vercel env pull .env.local` fills the Postgres and Google vars in one shot.
+
+### 4. Apply database migrations
+
+```bash
+npm run db:migrate
+```
+
+This runs `prisma migrate dev` against `DATABASE_URL_UNPOOLED` and creates the `User`, `Account`, `Session`, `VerificationToken`, and `LeagueRanking` tables.
+
+### 5. Start the dev server
+
+```bash
 npm run dev
 ```
 
-Open http://localhost:3000
+Open http://localhost:3000. Paste a Sleeper league ID (public — anyone's works) to try things out. Sign in with Google and link your Sleeper username on `/account` to see the commissioner controls on leagues you own.
 
-## Configuration
+## Scripts
 
-| Variable | Description |
+| Command | What it does |
 |---|---|
-| `DATABASE_URL` | Neon pooled connection string (used at runtime) |
-| `DATABASE_URL_UNPOOLED` | Neon direct connection (used by Prisma migrations) |
-| `AUTH_SECRET` | `openssl rand -base64 32` — signs Auth.js sessions |
-| `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` | Google OAuth client credentials |
+| `npm run dev` | Start the Next.js dev server |
+| `npm run build` | Run `prisma generate` and build for production |
+| `npm run start` | Serve the production build |
+| `npm run lint` | Run ESLint |
+| `npm run db:migrate` | Apply Prisma migrations against `.env.local` |
+| `npm run db:studio` | Open Prisma Studio to inspect the database |
 
-The fastest way to populate the Postgres and Google vars is `vercel env pull .env.local` after linking the project.
+## Project layout
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the stack, data flow, routes, and identity model.
 
 ## Deploying
 
-Deployed on Vercel with Neon (Postgres) attached via the Vercel integration. Make sure the Google OAuth client has the production redirect URI (`https://<your-domain>/api/auth/callback/google`) registered before shipping.
+Deployed on Vercel with Neon (Postgres) attached via the Vercel integration. Before shipping, add the production redirect URI (`https://<your-domain>/api/auth/callback/google`) to the Google OAuth client.
