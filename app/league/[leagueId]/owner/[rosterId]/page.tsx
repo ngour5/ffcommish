@@ -17,7 +17,7 @@ async function findRosterIdInSeason(
 ): Promise<number | null> {
   if (ownerSleeperId) {
     try {
-      const yearRosters = await getLeagueRosters(yearLeagueId);
+      const yearRosters = await getLeagueRosters(yearLeagueId, { revalidate: 300 });
       const match = yearRosters.find((r) => r.owner_id === ownerSleeperId);
       if (match) return match.roster_id;
     } catch {
@@ -47,10 +47,10 @@ export default async function OwnerPage({ params, searchParams }: Props) {
   const chainRootId = rootLeagueId ?? leagueId;
 
   const [league, rosters, users, chain, weekMetas, recentLeagueIds] = await Promise.all([
-    getLeague(leagueId),
-    getLeagueRosters(leagueId),
-    getLeagueUsers(leagueId),
-    getLeagueChain(chainRootId),
+    getLeague(leagueId, { revalidate: 300 }),
+    getLeagueRosters(leagueId, { revalidate: 300 }),
+    getLeagueUsers(leagueId, { revalidate: 300 }),
+    getLeagueChain(chainRootId, { revalidate: 300 }),
     getAllRankedWeeks(leagueId),
     getRecentLeagueIds(),
   ]);
@@ -108,9 +108,9 @@ export default async function OwnerPage({ params, searchParams }: Props) {
   await Promise.all(
     otherRecentIds.map(async (otherId) => {
       const [otherLeague, otherRosters, otherUsers] = await Promise.all([
-        getLeague(otherId).catch(() => null),
-        getLeagueRosters(otherId).catch(() => []),
-        getLeagueUsers(otherId).catch(() => []),
+        getLeague(otherId, { revalidate: 300 }).catch(() => null),
+        getLeagueRosters(otherId, { revalidate: 300 }).catch(() => []),
+        getLeagueUsers(otherId, { revalidate: 300 }).catch(() => []),
       ]);
       if (!otherLeague) return;
       let otherRosterId: number | null = null;
@@ -205,7 +205,7 @@ export default async function OwnerPage({ params, searchParams }: Props) {
 
         <details className="group bg-gray-800 border border-gray-700 rounded-xl overflow-hidden" open>
           <summary className="cursor-pointer list-none px-5 py-4 flex items-center justify-between hover:bg-gray-700/40">
-            <span className="font-semibold text-white">{league.season} Power Rankings</span>
+            <span className="font-semibold text-white">Power Rankings</span>
             <span className="text-gray-400 group-open:rotate-180 transition-transform">▾</span>
           </summary>
           <div className="border-t border-gray-700 px-5 py-5 flex flex-col gap-5">
