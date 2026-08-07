@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 export interface ChartPoint {
   week: number;
@@ -16,7 +17,12 @@ interface Props {
 }
 
 export default function RankingChart({ points, teamCount }: Props) {
+  const svgRef = useRef<SVGSVGElement>(null);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => setMounted(true), []);
 
   if (points.length === 0) {
     return (
@@ -39,7 +45,6 @@ export default function RankingChart({ points, teamCount }: Props) {
 
   const xFor = (w: number) =>
     padLeft + ((w - minWeek) / weekSpan) * (width - padLeft - padRight);
-  // Rank 1 at the top, teamCount at the bottom
   const yFor = (r: number) =>
     padTop + ((r - 1) / Math.max(1, teamCount - 1)) * (height - padTop - padBottom);
 
@@ -54,11 +59,30 @@ export default function RankingChart({ points, teamCount }: Props) {
     }
   }
 
+  function handleHoverEnter(i: number) {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return;
+    const pt = svg.createSVGPoint();
+    pt.x = xFor(points[i].week);
+    pt.y = yFor(points[i].rank);
+    const screen = pt.matrixTransform(ctm);
+    setHoverIdx(i);
+    setTooltipPos({ x: screen.x, y: screen.y });
+  }
+
+  function handleHoverLeave(i: number) {
+    setHoverIdx((cur) => (cur === i ? null : cur));
+    setTooltipPos((cur) => (hoverIdx === i ? null : cur));
+  }
+
   const hovered = hoverIdx !== null ? points[hoverIdx] : null;
 
   return (
     <div className="w-full relative">
       <svg
+        ref={svgRef}
         viewBox={`0 0 ${width} ${height}`}
         className="w-full h-auto text-gray-500"
         role="img"
@@ -111,31 +135,33 @@ export default function RankingChart({ points, teamCount }: Props) {
               cy={yFor(p.rank)}
               r={14}
               fill="transparent"
-              onMouseEnter={() => setHoverIdx(i)}
-              onMouseLeave={() => setHoverIdx((cur) => (cur === i ? null : cur))}
+              onMouseEnter={() => handleHoverEnter(i)}
+              onMouseLeave={() => handleHoverLeave(i)}
               style={{ cursor: 'pointer' }}
             />
           </g>
         ))}
       </svg>
-      {hovered && (
-        <div
-          className="absolute pointer-events-none z-10 bg-gray-900 border border-gray-700 rounded-md px-3 py-2 shadow-lg text-xs whitespace-nowrap"
-          style={{
-            left: `${(xFor(hovered.week) / width) * 100}%`,
-            top: `${(yFor(hovered.rank) / height) * 100}%`,
-            transform: 'translate(-50%, calc(-100% - 12px))',
-          }}
-        >
-          <div className="font-semibold text-white">{hovered.teamName}</div>
-          <div className="text-gray-400">
-            Week {hovered.week} &middot; #{hovered.rank}
-          </div>
-          <div className="text-gray-400">
-            {hovered.record} &middot; {hovered.score.toFixed(1)} pts
-          </div>
-        </div>
-      )}
+      {mounted && hovered && tooltipPos &&
+        createPortal(
+          <div
+            className="fixed pointer-events-none z-50 bg-gray-900 border border-gray-700 rounded-md px-3 py-2 shadow-lg text-xs whitespace-nowrap"
+            style={{
+              left: Math.max(8, Math.min(window.innerWidth - 8, tooltipPos.x)),
+              top: tooltipPos.y - 12,
+              transform: 'translate(-50%, -100%)',
+            }}
+          >
+            <div className="font-semibold text-white">{hovered.teamName}</div>
+            <div className="text-gray-400">
+              Week {hovered.week} &middot; #{hovered.rank}
+            </div>
+            <div className="text-gray-400">
+              {hovered.record} &middot; {hovered.score.toFixed(1)} pts
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
