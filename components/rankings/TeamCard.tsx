@@ -1,7 +1,10 @@
+import Link from 'next/link';
 import type { TeamRankingEntry } from '@/lib/rankings';
 
 interface Props {
   entry: TeamRankingEntry;
+  leagueId: string;
+  rootLeagueId?: string;
 }
 
 function DeltaBadge({ rank, previousRank }: { rank: number; previousRank: number | null }) {
@@ -12,7 +15,11 @@ function DeltaBadge({ rank, previousRank }: { rank: number; previousRank: number
   return <span className="delta-in text-xs font-medium text-gray-500">&#8212;</span>;
 }
 
-export default function TeamCard({ entry }: Props) {
+export default function TeamCard({ entry, leagueId, rootLeagueId }: Props) {
+  const teamHref = rootLeagueId
+    ? `/league/${leagueId}/team/${entry.rosterId}?rootLeagueId=${rootLeagueId}`
+    : `/league/${leagueId}/team/${entry.rosterId}`;
+
   return (
     <div className="bg-gray-800 border border-gray-700 rounded-xl px-5 py-4 flex gap-5 items-start">
       <div className="text-2xl font-bold text-green-400 w-10 shrink-0 pt-0.5">
@@ -20,7 +27,9 @@ export default function TeamCard({ entry }: Props) {
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-3 flex-wrap">
-          <span className="font-bold text-white">{entry.teamName}</span>
+          <Link href={teamHref} className="font-bold text-white underline underline-offset-2 decoration-gray-500 hover:text-green-400 hover:decoration-green-400 transition-colors">
+            {entry.teamName}
+          </Link>
           <span className="text-sm text-gray-400">{entry.record}</span>
         </div>
         <div className="flex items-center gap-3 mt-0.5 flex-wrap">

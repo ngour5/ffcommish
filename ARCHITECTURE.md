@@ -73,6 +73,8 @@ app/
     rankings/page.tsx                # Public rankings viewer + commissioner edit mode (?mode=edit)
     rankings/edit/page.tsx           # Redirect shim → rankings?mode=edit (commissioner-gated)
     rankings/import/page.tsx         # Sheet import page (commissioner-gated)
+    team/[rosterId]/page.tsx         # Team Home: owner icon+name, league name, Power Rankings
+                                     #   accordion with year navigation + rank-over-season chart
     survivor/page.tsx                # Survivor pool: auto-computed from Sleeper matchups
 
 components/
@@ -83,10 +85,12 @@ components/
   rankings/
     CommissionerMenu.tsx             # ⋮ dropdown: Edit Week, Delete Week, + New Week, Import
     WeekTabs.tsx                     # Horizontal pill tabs for selecting a ranked week
-    TeamCard.tsx                     # Team row: rank, owner, record, score, delta, description
+    TeamCard.tsx                     # Team row: rank, owner (linked to Team Home), record, score, delta, description
     RankingsEditor.tsx               # Reorder, edit descriptions, save draft/publish
     WritersNotes.tsx                 # Collapsible reference panel
     SheetImporter.tsx                # File upload UI for .xlsx / .csv import
+  team/
+    RankingChart.tsx                 # Inline SVG line chart: rank per week for one roster
 
 lib/
   sleeper.ts                         # Sleeper API client (typed fetch wrappers)

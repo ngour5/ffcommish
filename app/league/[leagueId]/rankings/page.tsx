@@ -191,7 +191,7 @@ export default async function RankingsPage({ params, searchParams }: Props) {
         ) : (
           <div className="flex flex-col gap-3">
             {entries.map((entry) => (
-              <TeamCard key={entry.rosterId} entry={entry} />
+              <TeamCard key={entry.rosterId} entry={entry} leagueId={leagueId} rootLeagueId={rootLeagueId} />
             ))}
           </div>
         )}
