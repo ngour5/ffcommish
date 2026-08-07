@@ -1,14 +1,23 @@
-interface Point {
+'use client';
+
+import { useState } from 'react';
+
+export interface ChartPoint {
   week: number;
   rank: number;
+  teamName: string;
+  record: string;
+  score: number;
 }
 
 interface Props {
-  points: Point[];
+  points: ChartPoint[];
   teamCount: number;
 }
 
 export default function RankingChart({ points, teamCount }: Props) {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+
   if (points.length === 0) {
     return (
       <p className="text-sm text-gray-500 py-6 text-center">
@@ -45,8 +54,10 @@ export default function RankingChart({ points, teamCount }: Props) {
     }
   }
 
+  const hovered = hoverIdx !== null ? points[hoverIdx] : null;
+
   return (
-    <div className="w-full overflow-x-auto">
+    <div className="w-full relative">
       <svg
         viewBox={`0 0 ${width} ${height}`}
         className="w-full h-auto text-gray-500"
@@ -87,16 +98,44 @@ export default function RankingChart({ points, teamCount }: Props) {
           </text>
         ))}
         <path d={path} fill="none" stroke="#4ade80" strokeWidth={2} />
-        {points.map((p) => (
-          <circle
-            key={`pt-${p.week}`}
-            cx={xFor(p.week)}
-            cy={yFor(p.rank)}
-            r={4}
-            fill="#4ade80"
-          />
+        {points.map((p, i) => (
+          <g key={`pt-${p.week}`}>
+            <circle
+              cx={xFor(p.week)}
+              cy={yFor(p.rank)}
+              r={hoverIdx === i ? 6 : 4}
+              fill="#4ade80"
+            />
+            <circle
+              cx={xFor(p.week)}
+              cy={yFor(p.rank)}
+              r={14}
+              fill="transparent"
+              onMouseEnter={() => setHoverIdx(i)}
+              onMouseLeave={() => setHoverIdx((cur) => (cur === i ? null : cur))}
+              style={{ cursor: 'pointer' }}
+            />
+          </g>
         ))}
       </svg>
+      {hovered && (
+        <div
+          className="absolute pointer-events-none z-10 bg-gray-900 border border-gray-700 rounded-md px-3 py-2 shadow-lg text-xs whitespace-nowrap"
+          style={{
+            left: `${(xFor(hovered.week) / width) * 100}%`,
+            top: `${(yFor(hovered.rank) / height) * 100}%`,
+            transform: 'translate(-50%, calc(-100% - 12px))',
+          }}
+        >
+          <div className="font-semibold text-white">{hovered.teamName}</div>
+          <div className="text-gray-400">
+            Week {hovered.week} &middot; #{hovered.rank}
+          </div>
+          <div className="text-gray-400">
+            {hovered.record} &middot; {hovered.score.toFixed(1)} pts
+          </div>
+        </div>
+      )}
     </div>
   );
 }
