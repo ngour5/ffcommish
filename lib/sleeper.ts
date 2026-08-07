@@ -24,16 +24,16 @@ export function getUserLeagues(userId: string, season: string) {
   return sleeperFetch<League[]>(`/user/${userId}/leagues/nfl/${season}`);
 }
 
-export function getLeague(leagueId: string) {
-  return sleeperFetch<League>(`/league/${leagueId}`);
+export function getLeague(leagueId: string, options?: { revalidate?: number }) {
+  return sleeperFetch<League>(`/league/${leagueId}`, options);
 }
 
-export function getLeagueRosters(leagueId: string) {
-  return sleeperFetch<Roster[]>(`/league/${leagueId}/rosters`);
+export function getLeagueRosters(leagueId: string, options?: { revalidate?: number }) {
+  return sleeperFetch<Roster[]>(`/league/${leagueId}/rosters`, options);
 }
 
-export function getLeagueUsers(leagueId: string) {
-  return sleeperFetch<LeagueUser[]>(`/league/${leagueId}/users`);
+export function getLeagueUsers(leagueId: string, options?: { revalidate?: number }) {
+  return sleeperFetch<LeagueUser[]>(`/league/${leagueId}/users`, options);
 }
 
 export function getLeagueMatchups(leagueId: string, week: number) {
@@ -64,14 +64,17 @@ export interface LeagueYearEntry {
   leagueId: string;
 }
 
-export async function getLeagueChain(leagueId: string): Promise<LeagueYearEntry[]> {
+export async function getLeagueChain(
+  leagueId: string,
+  options?: { revalidate?: number },
+): Promise<LeagueYearEntry[]> {
   const chain: LeagueYearEntry[] = [];
   let currentId: string | null = leagueId;
   const visited = new Set<string>();
 
   while (currentId && !visited.has(currentId)) {
     visited.add(currentId);
-    const league = await getLeague(currentId);
+    const league = await getLeague(currentId, options);
     chain.unshift({ season: league.season, leagueId: currentId });
     currentId = league.previous_league_id;
   }

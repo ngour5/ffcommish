@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { auth } from '@/lib/auth-config';
 import { getLeaguesByIds } from '@/lib/leagues';
 import { getRecentLeagueIds } from '@/lib/recent-leagues';
@@ -9,7 +8,6 @@ import { RemoveLeagueButton } from '@/components/RemoveLeagueButton';
 export default async function HomePage() {
   const session = await auth();
   const sleeperUserId = session?.user?.sleeperUserId ?? null;
-  const sleeperUsername = session?.user?.sleeperUsername ?? null;
 
   const recentIds = await getRecentLeagueIds();
   const leagues = await getLeaguesByIds(recentIds, sleeperUserId);
@@ -20,16 +18,6 @@ export default async function HomePage() {
         <h1 className="text-4xl font-bold text-green-400 mb-2 tracking-tight">FF Commish</h1>
         <p className="text-gray-400 mb-8">
           Paste a Sleeper league ID to add it to your list.
-          {session?.user && (
-            <>
-              {' '}Linked Sleeper:{' '}
-              <span className="text-gray-200">{sleeperUsername ?? 'not linked'}</span>{' '}
-              &middot;{' '}
-              <Link href="/account" className="text-green-400 hover:underline">
-                {sleeperUsername ? 'Change' : 'Link'}
-              </Link>
-            </>
-          )}
         </p>
 
         <HomeSearch />
