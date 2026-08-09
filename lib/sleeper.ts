@@ -36,8 +36,8 @@ export function getLeagueUsers(leagueId: string, options?: { revalidate?: number
   return sleeperFetch<LeagueUser[]>(`/league/${leagueId}/users`, options);
 }
 
-export function getLeagueMatchups(leagueId: string, week: number) {
-  return sleeperFetch<Matchup[]>(`/league/${leagueId}/matchups/${week}`);
+export function getLeagueMatchups(leagueId: string, week: number, options?: { revalidate?: number }) {
+  return sleeperFetch<Matchup[]>(`/league/${leagueId}/matchups/${week}`, options);
 }
 
 export function getNFLState() {
@@ -57,6 +57,10 @@ export interface League {
   commissioner_id: string;
   avatar: string | null;
   previous_league_id: string | null;
+  settings?: {
+    playoff_week_start?: number;
+    playoff_teams?: number;
+  };
 }
 
 export interface LeagueYearEntry {
