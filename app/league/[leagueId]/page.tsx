@@ -92,6 +92,19 @@ export default async function LeaguePage({ params, searchParams }: Props) {
               Track who&apos;s still alive in the survivor pool week by week.
             </p>
           </Link>
+
+          <Link
+            href={`/league/${leagueId}/rivalries${!isCurrentSeason ? `?rootLeagueId=${chainRootId}` : ''}`}
+            className="group bg-gray-800 hover:bg-gray-700 border border-gray-700 hover:border-green-500 rounded-2xl p-8 transition-all"
+          >
+            <div className="text-4xl mb-4">⚔️</div>
+            <h2 className="text-xl font-bold text-white group-hover:text-green-400 transition-colors mb-2">
+              Rivalries
+            </h2>
+            <p className="text-gray-400 text-sm">
+              Head-to-head records and matchup history across every season.
+            </p>
+          </Link>
         </div>
       </div>
     </div>
