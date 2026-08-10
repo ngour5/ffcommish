@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import type { PlayerHistoryEntry, PlayerHistoryEvent } from '@/lib/player-history';
 
@@ -8,6 +9,8 @@ type SegmentKind = 'draft' | 'keeper' | 'pickup';
 
 interface Props {
   entries: PlayerHistoryEntry[];
+  leagueId: string;
+  rootLeagueId?: string;
 }
 
 const POSITION_COLORS: Record<string, string> = {
@@ -42,7 +45,11 @@ function summarizeByYear(events: PlayerHistoryEvent[], kind: SegmentKind): strin
     );
 }
 
-export default function PlayerHistoryChart({ entries }: Props) {
+export default function PlayerHistoryChart({ entries, leagueId, rootLeagueId }: Props) {
+  const playerHref = (playerId: string): string => {
+    const qs = rootLeagueId ? `?rootLeagueId=${encodeURIComponent(rootLeagueId)}` : '';
+    return `/league/${leagueId}/player/${encodeURIComponent(playerId)}${qs}`;
+  };
   const [filter, setFilter] = useState<Filter>('all');
 
   const filtered = useMemo(() => {
@@ -167,7 +174,12 @@ export default function PlayerHistoryChart({ entries }: Props) {
                 <span className={`px-1.5 py-0.5 rounded border text-[10px] font-mono ${posColor}`}>
                   {entry.position ?? '—'}
                 </span>
-                <span className="font-medium text-white truncate">{entry.name}</span>
+                <Link
+                  href={playerHref(entry.playerId)}
+                  className="font-medium text-white truncate hover:text-green-400 transition-colors"
+                >
+                  {entry.name}
+                </Link>
                 {entry.team && (
                   <span className="text-xs text-gray-500 font-mono">{entry.team}</span>
                 )}

@@ -336,7 +336,11 @@ export default async function OwnerPage({ params, searchParams }: Props) {
             <span className="text-gray-400 group-open:rotate-180 transition-transform">▾</span>
           </summary>
           <div className="border-t border-gray-700 px-5 py-5">
-            <PlayerHistoryChart entries={playerHistory} />
+            <PlayerHistoryChart
+              entries={playerHistory}
+              leagueId={leagueId}
+              rootLeagueId={rootLeagueId}
+            />
           </div>
         </details>
       </div>

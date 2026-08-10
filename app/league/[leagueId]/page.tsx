@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import PlayerSearch from '@/components/league/PlayerSearch';
+import PlayerSearchTile from '@/components/league/PlayerSearchTile';
 import { isLeagueCommissioner } from '@/lib/auth';
 import { buildLeaguePlayerIndex } from '@/lib/players';
 import { getLeague, getLeagueChain, getPlayers } from '@/lib/sleeper';
@@ -24,6 +24,7 @@ export default async function LeaguePage({ params, searchParams }: Props) {
   const currentSeason = league.season;
 
   const isCurrentSeason = leagueId === chainRootId;
+  const yearScopedQuery = !isCurrentSeason ? `?rootLeagueId=${chainRootId}` : '';
 
   return (
     <div className="flex-1 flex flex-col items-center px-4 py-16">
@@ -71,7 +72,7 @@ export default async function LeaguePage({ params, searchParams }: Props) {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           <Link
-            href={`/league/${leagueId}/rankings${!isCurrentSeason ? `?rootLeagueId=${chainRootId}` : ''}`}
+            href={`/league/${leagueId}/rankings${yearScopedQuery}`}
             className="group bg-gray-800 hover:bg-gray-700 border border-gray-700 hover:border-green-500 rounded-2xl p-8 transition-all"
           >
             <div className="text-4xl mb-4">🏆</div>
@@ -84,7 +85,7 @@ export default async function LeaguePage({ params, searchParams }: Props) {
           </Link>
 
           <Link
-            href={`/league/${leagueId}/survivor${!isCurrentSeason ? `?rootLeagueId=${chainRootId}` : ''}`}
+            href={`/league/${leagueId}/survivor${yearScopedQuery}`}
             className="group bg-gray-800 hover:bg-gray-700 border border-gray-700 hover:border-green-500 rounded-2xl p-8 transition-all"
           >
             <div className="text-4xl mb-4">☠️</div>
@@ -95,9 +96,15 @@ export default async function LeaguePage({ params, searchParams }: Props) {
               Track who&apos;s still alive in the survivor pool week by week.
             </p>
           </Link>
+        </div>
 
+        <h2 className="text-lg font-semibold text-gray-300 mt-10 mb-4 tracking-tight">
+          League History
+        </h2>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           <Link
-            href={`/league/${leagueId}/owners${!isCurrentSeason ? `?rootLeagueId=${chainRootId}` : ''}`}
+            href={`/league/${chainRootId}/owners`}
             className="group bg-gray-800 hover:bg-gray-700 border border-gray-700 hover:border-green-500 rounded-2xl p-8 transition-all"
           >
             <div className="text-4xl mb-4">👥</div>
@@ -109,8 +116,13 @@ export default async function LeaguePage({ params, searchParams }: Props) {
             </p>
           </Link>
 
+          <PlayerSearchTile
+            leagueId={chainRootId}
+            players={buildLeaguePlayerIndex(players)}
+          />
+
           <Link
-            href={`/league/${leagueId}/rivalries${!isCurrentSeason ? `?rootLeagueId=${chainRootId}` : ''}`}
+            href={`/league/${chainRootId}/rivalries`}
             className="group bg-gray-800 hover:bg-gray-700 border border-gray-700 hover:border-green-500 rounded-2xl p-8 transition-all"
           >
             <div className="text-4xl mb-4">⚔️</div>
@@ -122,12 +134,6 @@ export default async function LeaguePage({ params, searchParams }: Props) {
             </p>
           </Link>
         </div>
-
-        <PlayerSearch
-          leagueId={leagueId}
-          players={buildLeaguePlayerIndex(players)}
-          rootLeagueId={!isCurrentSeason ? chainRootId : undefined}
-        />
       </div>
     </div>
   );
