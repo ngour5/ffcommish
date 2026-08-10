@@ -1,6 +1,8 @@
 import Link from 'next/link';
+import PlayerSearchTile from '@/components/league/PlayerSearchTile';
 import { isLeagueCommissioner } from '@/lib/auth';
-import { getLeague, getLeagueChain } from '@/lib/sleeper';
+import { buildLeaguePlayerIndex } from '@/lib/players';
+import { getLeague, getLeagueChain, getPlayers } from '@/lib/sleeper';
 
 interface Props {
   params: Promise<{ leagueId: string }>;
@@ -12,10 +14,11 @@ export default async function LeaguePage({ params, searchParams }: Props) {
 
   const chainRootId = rootLeagueId ?? leagueId;
 
-  const [league, chain, commish] = await Promise.all([
+  const [league, chain, commish, players] = await Promise.all([
     getLeague(leagueId),
     getLeagueChain(chainRootId),
     isLeagueCommissioner(leagueId),
+    getPlayers(),
   ]);
   const leagueName = league.name;
   const currentSeason = league.season;
@@ -113,18 +116,10 @@ export default async function LeaguePage({ params, searchParams }: Props) {
             </p>
           </Link>
 
-          <Link
-            href={`/league/${chainRootId}/players`}
-            className="group bg-gray-800 hover:bg-gray-700 border border-gray-700 hover:border-green-500 rounded-2xl p-8 transition-all"
-          >
-            <div className="text-4xl mb-4">🔎</div>
-            <h2 className="text-xl font-bold text-white group-hover:text-green-400 transition-colors mb-2">
-              Player Search
-            </h2>
-            <p className="text-gray-400 text-sm">
-              Search the full player directory, whether rostered or not.
-            </p>
-          </Link>
+          <PlayerSearchTile
+            leagueId={chainRootId}
+            players={buildLeaguePlayerIndex(players)}
+          />
 
           <Link
             href={`/league/${chainRootId}/rivalries`}
