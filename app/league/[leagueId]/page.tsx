@@ -1,8 +1,6 @@
 import Link from 'next/link';
-import PlayerSearch from '@/components/league/PlayerSearch';
 import { isLeagueCommissioner } from '@/lib/auth';
-import { buildLeaguePlayerIndex } from '@/lib/players';
-import { getLeague, getLeagueChain, getPlayers } from '@/lib/sleeper';
+import { getLeague, getLeagueChain } from '@/lib/sleeper';
 
 interface Props {
   params: Promise<{ leagueId: string }>;
@@ -14,16 +12,16 @@ export default async function LeaguePage({ params, searchParams }: Props) {
 
   const chainRootId = rootLeagueId ?? leagueId;
 
-  const [league, chain, commish, players] = await Promise.all([
+  const [league, chain, commish] = await Promise.all([
     getLeague(leagueId),
     getLeagueChain(chainRootId),
     isLeagueCommissioner(leagueId),
-    getPlayers(),
   ]);
   const leagueName = league.name;
   const currentSeason = league.season;
 
   const isCurrentSeason = leagueId === chainRootId;
+  const yearScopedQuery = !isCurrentSeason ? `?rootLeagueId=${chainRootId}` : '';
 
   return (
     <div className="flex-1 flex flex-col items-center px-4 py-16">
@@ -71,7 +69,7 @@ export default async function LeaguePage({ params, searchParams }: Props) {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           <Link
-            href={`/league/${leagueId}/rankings${!isCurrentSeason ? `?rootLeagueId=${chainRootId}` : ''}`}
+            href={`/league/${leagueId}/rankings${yearScopedQuery}`}
             className="group bg-gray-800 hover:bg-gray-700 border border-gray-700 hover:border-green-500 rounded-2xl p-8 transition-all"
           >
             <div className="text-4xl mb-4">🏆</div>
@@ -84,7 +82,7 @@ export default async function LeaguePage({ params, searchParams }: Props) {
           </Link>
 
           <Link
-            href={`/league/${leagueId}/survivor${!isCurrentSeason ? `?rootLeagueId=${chainRootId}` : ''}`}
+            href={`/league/${leagueId}/survivor${yearScopedQuery}`}
             className="group bg-gray-800 hover:bg-gray-700 border border-gray-700 hover:border-green-500 rounded-2xl p-8 transition-all"
           >
             <div className="text-4xl mb-4">☠️</div>
@@ -95,9 +93,15 @@ export default async function LeaguePage({ params, searchParams }: Props) {
               Track who&apos;s still alive in the survivor pool week by week.
             </p>
           </Link>
+        </div>
 
+        <h2 className="text-lg font-semibold text-gray-300 mt-10 mb-4 tracking-tight">
+          League History
+        </h2>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           <Link
-            href={`/league/${leagueId}/owners${!isCurrentSeason ? `?rootLeagueId=${chainRootId}` : ''}`}
+            href={`/league/${chainRootId}/owners`}
             className="group bg-gray-800 hover:bg-gray-700 border border-gray-700 hover:border-green-500 rounded-2xl p-8 transition-all"
           >
             <div className="text-4xl mb-4">👥</div>
@@ -110,7 +114,20 @@ export default async function LeaguePage({ params, searchParams }: Props) {
           </Link>
 
           <Link
-            href={`/league/${leagueId}/rivalries${!isCurrentSeason ? `?rootLeagueId=${chainRootId}` : ''}`}
+            href={`/league/${chainRootId}/players`}
+            className="group bg-gray-800 hover:bg-gray-700 border border-gray-700 hover:border-green-500 rounded-2xl p-8 transition-all"
+          >
+            <div className="text-4xl mb-4">🔎</div>
+            <h2 className="text-xl font-bold text-white group-hover:text-green-400 transition-colors mb-2">
+              Player Search
+            </h2>
+            <p className="text-gray-400 text-sm">
+              Search the full player directory, whether rostered or not.
+            </p>
+          </Link>
+
+          <Link
+            href={`/league/${chainRootId}/rivalries`}
             className="group bg-gray-800 hover:bg-gray-700 border border-gray-700 hover:border-green-500 rounded-2xl p-8 transition-all"
           >
             <div className="text-4xl mb-4">⚔️</div>
@@ -122,12 +139,6 @@ export default async function LeaguePage({ params, searchParams }: Props) {
             </p>
           </Link>
         </div>
-
-        <PlayerSearch
-          leagueId={leagueId}
-          players={buildLeaguePlayerIndex(players)}
-          rootLeagueId={!isCurrentSeason ? chainRootId : undefined}
-        />
       </div>
     </div>
   );

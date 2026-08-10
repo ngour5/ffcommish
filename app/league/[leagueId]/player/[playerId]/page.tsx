@@ -42,7 +42,7 @@ function rosteredRecordLabel(owner: {
 export default async function PlayerPage({ params, searchParams }: Props) {
   const [{ leagueId, playerId }, { rootLeagueId, scope }] = await Promise.all([params, searchParams]);
   const decodedPlayerId = decodeURIComponent(playerId);
-  const isAllTime = scope === 'all-time';
+  const isAllTime = scope !== 'current';
   const chainRootId = rootLeagueId ?? leagueId;
 
   const [league, rosters, users, players, nflState, chain] = await Promise.all([
@@ -92,7 +92,7 @@ export default async function PlayerPage({ params, searchParams }: Props) {
   const scopeHref = (nextScope: 'current' | 'all-time'): string => {
     const query = new URLSearchParams();
     if (rootLeagueId) query.set('rootLeagueId', rootLeagueId);
-    if (nextScope === 'all-time') query.set('scope', 'all-time');
+    if (nextScope === 'current') query.set('scope', 'current');
     const queryString = query.toString();
     return `/league/${leagueId}/player/${encodeURIComponent(decodedPlayerId)}${queryString ? `?${queryString}` : ''}`;
   };
@@ -119,7 +119,13 @@ export default async function PlayerPage({ params, searchParams }: Props) {
           <span className="text-4xl" aria-hidden="true">🏈</span>
         </div>
 
-        <section className="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden">
+        <PlayerSearch
+          leagueId={leagueId}
+          players={buildLeaguePlayerIndex(players)}
+          rootLeagueId={rootLeagueId}
+        />
+
+        <section className="bg-gray-800 border border-gray-700 rounded-2xl overflow-hidden mt-5">
           <div className="px-6 py-5 border-b border-gray-700 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
             <div>
               <h2 className="text-xl font-bold text-white">Frequent owners</h2>
@@ -201,12 +207,6 @@ export default async function PlayerPage({ params, searchParams }: Props) {
             </div>
           )}
         </section>
-
-        <PlayerSearch
-          leagueId={leagueId}
-          players={buildLeaguePlayerIndex(players)}
-          rootLeagueId={rootLeagueId}
-        />
       </div>
     </main>
   );
