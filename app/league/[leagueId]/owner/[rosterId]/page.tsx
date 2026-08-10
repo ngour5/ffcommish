@@ -3,14 +3,17 @@ import { notFound } from 'next/navigation';
 import { getLeague, getLeagueChain, getLeagueRosters, getLeagueUsers } from '@/lib/sleeper';
 import { getAllRankedWeeks, getRankings } from '@/lib/rankings-store';
 import { getRecentLeagueIds } from '@/lib/recent-leagues';
+import { computeRivalry, listRivalryMembers } from '@/lib/rivalries';
 import type { ChartPoint } from '@/components/team/RankingChart';
 import OwnerRankingsChart, { type YearSeries } from '@/components/team/OwnerRankingsChart';
 import PlayerHistoryChart from '@/components/team/PlayerHistoryChart';
+import BackLink from '@/components/team/BackLink';
+import OwnerRivalrySection from '@/components/rivalries/OwnerRivalrySection';
 import { buildPlayerHistory } from '@/lib/player-history';
 
 interface Props {
   params: Promise<{ leagueId: string; rosterId: string }>;
-  searchParams: Promise<{ rootLeagueId?: string; name?: string }>;
+  searchParams: Promise<{ rootLeagueId?: string; name?: string; rival?: string }>;
 }
 
 function teamOwners(t: { owners?: string[]; ownerName?: string }): string[] {
@@ -89,7 +92,7 @@ async function buildSeriesForSeason(
 }
 
 export default async function OwnerPage({ params, searchParams }: Props) {
-  const [{ leagueId, rosterId: rosterIdParam }, { rootLeagueId, name: nameParam }] = await Promise.all([
+  const [{ leagueId, rosterId: rosterIdParam }, { rootLeagueId, name: nameParam, rival: rivalParam }] = await Promise.all([
     params,
     searchParams,
   ]);
@@ -199,6 +202,15 @@ export default async function OwnerPage({ params, searchParams }: Props) {
 
   const playerHistory = await buildPlayerHistory(chain, owner?.user_id ?? null, ownerName);
 
+  const rivalryMembers = owner?.user_id
+    ? await listRivalryMembers(chainRootId).catch(() => [])
+    : [];
+  const opponents = rivalryMembers.filter((m) => m.userId !== owner?.user_id);
+  const selectedRivalId = rivalParam && rivalParam !== owner?.user_id ? rivalParam : '';
+  const rivalry = owner?.user_id && selectedRivalId
+    ? await computeRivalry(chainRootId, owner.user_id, selectedRivalId).catch(() => null)
+    : null;
+
   const ownerAvatar = owner?.avatar
     ? `https://sleepercdn.com/avatars/thumbs/${owner.avatar}`
     : league.avatar
@@ -248,9 +260,7 @@ export default async function OwnerPage({ params, searchParams }: Props) {
     <main className="flex-1 flex flex-col items-center px-4 py-16">
       <div className="w-full max-w-2xl">
         <div className="mb-2">
-          <Link href={backHref} className="text-sm text-gray-500 hover:text-green-400 transition-colors">
-            &larr; Back to Rankings
-          </Link>
+          <BackLink fallbackHref={backHref} fallbackLabel="Back to Rankings" />
         </div>
 
         <div className="flex items-center gap-4 mb-6">
@@ -294,7 +304,7 @@ export default async function OwnerPage({ params, searchParams }: Props) {
           </div>
         )}
 
-        <details className="group bg-gray-800 border border-gray-700 rounded-xl overflow-hidden" open>
+        <details className="group bg-gray-800 border border-gray-700 rounded-xl overflow-hidden">
           <summary className="cursor-pointer list-none px-5 py-4 flex items-center justify-between hover:bg-gray-700/40">
             <span className="font-semibold text-white">Power Rankings</span>
             <span className="text-gray-400 group-open:rotate-180 transition-transform">▾</span>
@@ -304,7 +314,23 @@ export default async function OwnerPage({ params, searchParams }: Props) {
           </div>
         </details>
 
-        <details className="group bg-gray-800 border border-gray-700 rounded-xl overflow-hidden mt-4" open>
+        {opponents.length > 0 && (
+          <details className="group bg-gray-800 border border-gray-700 rounded-xl overflow-hidden mt-4" open={!!selectedRivalId}>
+            <summary className="cursor-pointer list-none px-5 py-4 flex items-center justify-between hover:bg-gray-700/40">
+              <span className="font-semibold text-white">Rivalries</span>
+              <span className="text-gray-400 group-open:rotate-180 transition-transform">▾</span>
+            </summary>
+            <div className="border-t border-gray-700 px-5 py-5">
+              <OwnerRivalrySection
+                opponents={opponents}
+                selectedRivalId={selectedRivalId}
+                rivalry={rivalry}
+              />
+            </div>
+          </details>
+        )}
+
+        <details className="group bg-gray-800 border border-gray-700 rounded-xl overflow-hidden mt-4">
           <summary className="cursor-pointer list-none px-5 py-4 flex items-center justify-between hover:bg-gray-700/40">
             <span className="font-semibold text-white">Favorite Players</span>
             <span className="text-gray-400 group-open:rotate-180 transition-transform">▾</span>
