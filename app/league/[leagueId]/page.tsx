@@ -1,6 +1,8 @@
 import Link from 'next/link';
+import PlayerSearch from '@/components/league/PlayerSearch';
 import { isLeagueCommissioner } from '@/lib/auth';
-import { getLeague, getLeagueChain } from '@/lib/sleeper';
+import { buildLeaguePlayerIndex } from '@/lib/players';
+import { getLeague, getLeagueChain, getPlayers } from '@/lib/sleeper';
 
 interface Props {
   params: Promise<{ leagueId: string }>;
@@ -12,10 +14,11 @@ export default async function LeaguePage({ params, searchParams }: Props) {
 
   const chainRootId = rootLeagueId ?? leagueId;
 
-  const [league, chain, commish] = await Promise.all([
+  const [league, chain, commish, players] = await Promise.all([
     getLeague(leagueId),
     getLeagueChain(chainRootId),
     isLeagueCommissioner(leagueId),
+    getPlayers(),
   ]);
   const leagueName = league.name;
   const currentSeason = league.season;
@@ -106,6 +109,12 @@ export default async function LeaguePage({ params, searchParams }: Props) {
             </p>
           </Link>
         </div>
+
+        <PlayerSearch
+          leagueId={leagueId}
+          players={buildLeaguePlayerIndex(players)}
+          rootLeagueId={!isCurrentSeason ? chainRootId : undefined}
+        />
       </div>
     </div>
   );
