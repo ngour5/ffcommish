@@ -48,6 +48,50 @@ export function getPlayers() {
   return sleeperFetch<Record<string, SleeperPlayer>>('/players/nfl', { revalidate: 86400 });
 }
 
+export function getLeagueDrafts(leagueId: string, options?: { revalidate?: number }) {
+  return sleeperFetch<SleeperDraft[]>(`/league/${leagueId}/drafts`, options);
+}
+
+export function getDraftPicks(draftId: string, options?: { revalidate?: number }) {
+  return sleeperFetch<SleeperDraftPick[]>(`/draft/${draftId}/picks`, options);
+}
+
+export function getLeagueTransactions(
+  leagueId: string,
+  week: number,
+  options?: { revalidate?: number },
+) {
+  return sleeperFetch<SleeperTransaction[]>(`/league/${leagueId}/transactions/${week}`, options);
+}
+
+export interface SleeperDraft {
+  draft_id: string;
+  league_id: string;
+  season: string;
+  status: string;
+  type: string;
+}
+
+export interface SleeperDraftPick {
+  player_id: string;
+  picked_by: string;
+  roster_id: number;
+  round: number;
+  pick_no: number;
+  draft_slot: number;
+}
+
+export interface SleeperTransaction {
+  type: 'waiver' | 'free_agent' | 'trade' | string;
+  status: string;
+  status_updated: number;
+  roster_ids: number[];
+  adds: Record<string, number> | null;
+  drops: Record<string, number> | null;
+  transaction_id: string;
+  leg: number;
+}
+
 export interface League {
   league_id: string;
   name: string;

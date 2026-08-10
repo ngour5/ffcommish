@@ -5,6 +5,8 @@ import { getAllRankedWeeks, getRankings } from '@/lib/rankings-store';
 import { getRecentLeagueIds } from '@/lib/recent-leagues';
 import type { ChartPoint } from '@/components/team/RankingChart';
 import OwnerRankingsChart, { type YearSeries } from '@/components/team/OwnerRankingsChart';
+import PlayerHistoryChart from '@/components/team/PlayerHistoryChart';
+import { buildPlayerHistory } from '@/lib/player-history';
 
 interface Props {
   params: Promise<{ leagueId: string; rosterId: string }>;
@@ -195,6 +197,8 @@ export default async function OwnerPage({ params, searchParams }: Props) {
     }),
   );
 
+  const playerHistory = await buildPlayerHistory(chain, owner?.user_id ?? null, ownerName);
+
   const ownerAvatar = owner?.avatar
     ? `https://sleepercdn.com/avatars/thumbs/${owner.avatar}`
     : league.avatar
@@ -297,6 +301,16 @@ export default async function OwnerPage({ params, searchParams }: Props) {
           </summary>
           <div className="border-t border-gray-700 px-5 py-5">
             <OwnerRankingsChart years={years} initialLeagueId={leagueId} />
+          </div>
+        </details>
+
+        <details className="group bg-gray-800 border border-gray-700 rounded-xl overflow-hidden mt-4" open>
+          <summary className="cursor-pointer list-none px-5 py-4 flex items-center justify-between hover:bg-gray-700/40">
+            <span className="font-semibold text-white">Favorite Players</span>
+            <span className="text-gray-400 group-open:rotate-180 transition-transform">▾</span>
+          </summary>
+          <div className="border-t border-gray-700 px-5 py-5">
+            <PlayerHistoryChart entries={playerHistory} />
           </div>
         </details>
       </div>

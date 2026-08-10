@@ -93,6 +93,10 @@ components/
   team/
     RankingChart.tsx                 # Client SVG line chart of rank per week with hover tooltip
                                      #   (team name, record, score for the hovered week)
+    PlayerHistoryChart.tsx           # Client bar-chart viz for the Favorite Players section:
+                                     #   top NFL players by draft + pickup count, filter tabs,
+                                     #   per-segment hover tooltip listing years (with week #s
+                                     #   in brackets when a player was added multiple times/year)
 
 lib/
   sleeper.ts                         # Sleeper API client (typed fetch wrappers)
@@ -105,6 +109,9 @@ lib/
   rankings.ts                        # buildRankingEntries(): reads LeagueRanking snapshot only (no Sleeper calls)
   survivor.ts                        # computeSurvivorState()
   writers-notes.ts                   # buildWritersNotes(): per-team starter/bench/injury summary (edit mode only)
+  player-history.ts                  # buildPlayerHistory(): aggregates drafted + picked-up NFL
+                                     #   players for an owner across the league chain (Sleeper drafts
+                                     #   + weekly transactions)
 
 prisma/
   schema.prisma                      # User, Account, Session, VerificationToken, LeagueRanking
