@@ -97,6 +97,19 @@ export default async function LeaguePage({ params, searchParams }: Props) {
           </Link>
 
           <Link
+            href={`/league/${leagueId}/owners${!isCurrentSeason ? `?rootLeagueId=${chainRootId}` : ''}`}
+            className="group bg-gray-800 hover:bg-gray-700 border border-gray-700 hover:border-green-500 rounded-2xl p-8 transition-all"
+          >
+            <div className="text-4xl mb-4">👥</div>
+            <h2 className="text-xl font-bold text-white group-hover:text-green-400 transition-colors mb-2">
+              Owner Hub
+            </h2>
+            <p className="text-gray-400 text-sm">
+              All-time W-L records for every owner across league history.
+            </p>
+          </Link>
+
+          <Link
             href={`/league/${leagueId}/rivalries${!isCurrentSeason ? `?rootLeagueId=${chainRootId}` : ''}`}
             className="group bg-gray-800 hover:bg-gray-700 border border-gray-700 hover:border-green-500 rounded-2xl p-8 transition-all"
           >
