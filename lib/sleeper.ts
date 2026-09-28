@@ -11,6 +11,127 @@ async function sleeperFetch<T>(path: string, options?: { revalidate?: number }):
   return res.json();
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function requiredString(record: Record<string, unknown>, key: string, context: string): string {
+  const value = record[key];
+  if (typeof value !== 'string') throw new Error(`Invalid Sleeper ${context}: ${key} must be a string`);
+  return value;
+}
+
+function optionalNullableString(value: unknown, context: string): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') throw new Error(`Invalid Sleeper ${context}: expected a string or null`);
+  return value;
+}
+
+function optionalNullableNumber(value: unknown, context: string): number | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new Error(`Invalid Sleeper ${context}: expected a finite number or null`);
+  }
+  return value;
+}
+
+function optionalPlayerRosterMap(value: unknown, context: string): Record<string, number> | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!isRecord(value)) throw new Error(`Invalid Sleeper ${context}: expected a player-to-roster map`);
+  const result: Record<string, number> = {};
+  for (const [playerId, rosterId] of Object.entries(value)) {
+    if (typeof rosterId !== 'number' || !Number.isFinite(rosterId)) {
+      throw new Error(`Invalid Sleeper ${context}: roster IDs must be finite numbers`);
+    }
+    result[playerId] = rosterId;
+  }
+  return result;
+}
+
+function numberList(value: unknown, context: string): number[] {
+  if (!Array.isArray(value)) throw new Error(`Invalid Sleeper ${context}: expected an array`);
+  const items: unknown[] = value;
+  const result: number[] = [];
+  for (const item of items) {
+    if (typeof item !== 'number' || !Number.isFinite(item)) {
+      throw new Error(`Invalid Sleeper ${context}: expected finite numbers`);
+    }
+    result.push(item);
+  }
+  return result;
+}
+
+function parseTransaction(value: unknown): SleeperTransaction {
+  if (!isRecord(value)) throw new Error('Invalid Sleeper transaction: expected an object');
+  const type = requiredString(value, 'type', 'transaction');
+  const rosterIds = numberList(value.roster_ids, 'transaction roster_ids');
+  const settingsValue = value.settings;
+  let settings: SleeperTransaction['settings'];
+  if (settingsValue === undefined || settingsValue === null) {
+    settings = undefined;
+  } else if (isRecord(settingsValue)) {
+    settings = { waiver_bid: optionalNullableNumber(settingsValue.waiver_bid, 'transaction settings.waiver_bid') };
+  } else {
+    throw new Error('Invalid Sleeper transaction: settings must be an object or null');
+  }
+  return {
+    transaction_id: requiredString(value, 'transaction_id', 'transaction'),
+    type: type === 'trade' || type === 'waiver' || type === 'free_agent' ? type : 'other',
+    status: requiredString(value, 'status', 'transaction'),
+    roster_ids: rosterIds,
+    adds: optionalPlayerRosterMap(value.adds, 'transaction adds'),
+    drops: optionalPlayerRosterMap(value.drops, 'transaction drops'),
+    settings,
+  };
+}
+
+function parseDraft(value: unknown): SleeperDraft {
+  if (!isRecord(value)) throw new Error('Invalid Sleeper draft: expected an object');
+  return {
+    draft_id: requiredString(value, 'draft_id', 'draft'),
+    season: requiredString(value, 'season', 'draft'),
+    status: requiredString(value, 'status', 'draft'),
+  };
+}
+
+function parseDraftPick(value: unknown): SleeperDraftPick {
+  if (!isRecord(value)) throw new Error('Invalid Sleeper draft pick: expected an object');
+  const keeper = value.is_keeper;
+  if (keeper !== undefined && keeper !== null && typeof keeper !== 'boolean') {
+    throw new Error('Invalid Sleeper draft pick: is_keeper must be a boolean or null');
+  }
+  return {
+    player_id: optionalNullableString(value.player_id, 'draft pick player_id'),
+    picked_by: optionalNullableString(value.picked_by, 'draft pick picked_by'),
+    roster_id: optionalNullableNumber(value.roster_id, 'draft pick roster_id'),
+    round: optionalNullableNumber(value.round, 'draft pick round'),
+    draft_slot: optionalNullableNumber(value.draft_slot, 'draft pick draft_slot'),
+    pick_no: optionalNullableNumber(value.pick_no, 'draft pick pick_no'),
+    is_keeper: keeper ?? null,
+  };
+}
+
+function parseList<T>(value: unknown, context: string, parseItem: (item: unknown) => T): T[] {
+  if (!Array.isArray(value)) throw new Error(`Invalid Sleeper ${context}: expected an array`);
+  const items: unknown[] = value;
+  return items.map(parseItem);
+}
+
+export async function getLeagueTransactions(leagueId: string, week: number, options?: { revalidate?: number }) {
+  const value = await sleeperFetch<unknown>(`/league/${encodeURIComponent(leagueId)}/transactions/${week}`, options);
+  return parseList(value, 'transactions', parseTransaction);
+}
+
+export async function getLeagueDrafts(leagueId: string, options?: { revalidate?: number }) {
+  const value = await sleeperFetch<unknown>(`/league/${encodeURIComponent(leagueId)}/drafts`, options);
+  return parseList(value, 'drafts', parseDraft);
+}
+
+export async function getDraftPicks(draftId: string, options?: { revalidate?: number }) {
+  const value = await sleeperFetch<unknown>(`/draft/${encodeURIComponent(draftId)}/picks`, options);
+  return parseList(value, 'draft picks', parseDraftPick);
+}
+
 export function getUser(username: string) {
   return sleeperFetch<{
     user_id: string;
@@ -52,50 +173,6 @@ export function getPlayers() {
   return sleeperFetch<Record<string, SleeperPlayer>>('/players/nfl', { revalidate: 86400 });
 }
 
-export function getLeagueDrafts(leagueId: string, options?: { revalidate?: number }) {
-  return sleeperFetch<SleeperDraft[]>(`/league/${leagueId}/drafts`, options);
-}
-
-export function getDraftPicks(draftId: string, options?: { revalidate?: number }) {
-  return sleeperFetch<SleeperDraftPick[]>(`/draft/${draftId}/picks`, options);
-}
-
-export function getLeagueTransactions(
-  leagueId: string,
-  week: number,
-  options?: { revalidate?: number },
-) {
-  return sleeperFetch<SleeperTransaction[]>(`/league/${leagueId}/transactions/${week}`, options);
-}
-
-export interface SleeperDraft {
-  draft_id: string;
-  league_id: string;
-  season: string;
-  status: string;
-  type: string;
-}
-
-export interface SleeperDraftPick {
-  player_id: string;
-  picked_by: string;
-  roster_id: number;
-  round: number;
-  pick_no: number;
-  draft_slot: number;
-}
-
-export interface SleeperTransaction {
-  type: 'waiver' | 'free_agent' | 'trade' | string;
-  status: string;
-  status_updated: number;
-  roster_ids: number[];
-  adds: Record<string, number> | null;
-  drops: Record<string, number> | null;
-  transaction_id: string;
-  leg: number;
-}
-
 export interface League {
   league_id: string;
   name: string;
@@ -110,6 +187,32 @@ export interface League {
     playoff_teams?: number;
   };
   roster_positions?: string[];
+}
+
+export interface SleeperTransaction {
+  transaction_id: string;
+  type: 'trade' | 'waiver' | 'free_agent' | 'other';
+  status: string;
+  roster_ids: number[];
+  adds?: Record<string, number>;
+  drops?: Record<string, number>;
+  settings?: { waiver_bid?: number | null };
+}
+
+export interface SleeperDraft {
+  draft_id: string;
+  season: string;
+  status: string;
+}
+
+export interface SleeperDraftPick {
+  player_id: string | null;
+  picked_by: string | null;
+  roster_id: number | null;
+  round: number | null;
+  draft_slot: number | null;
+  pick_no: number | null;
+  is_keeper: boolean | null;
 }
 
 export interface LeagueYearEntry {

@@ -1,0 +1,258 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  calculateFrontOfficeRecords,
+  type FrontOfficeTransactionEvent,
+} from '../lib/front-office-records';
+import type { SeasonData } from '../lib/season-data';
+import type { SleeperDraft, SleeperDraftPick, SleeperPlayer, SleeperTransaction } from '../lib/sleeper';
+
+function matchup(rosterId: number, points: Record<string, number>) {
+  const players = Object.keys(points);
+  return {
+    roster_id: rosterId,
+    matchup_id: rosterId <= 2 ? 1 : 2,
+    points: Object.values(points).reduce((sum, value) => sum + value, 0),
+    players,
+    starters: players,
+    players_points: points,
+  };
+}
+
+function week(pointsByRoster: Record<number, Record<string, number>>) {
+  return [1, 2, 3, 4].map((rosterId) => matchup(rosterId, pointsByRoster[rosterId] ?? {}));
+}
+
+function season(seasonYear: string, weeks: SeasonData['weeklyMatchups'], completedSeason = true): SeasonData {
+  const leagueId = `league-${seasonYear}`;
+  const managerIds = ['manager-a', 'manager-b', 'manager-c', 'manager-d'];
+  return {
+    entry: { season: seasonYear, leagueId, playoffWeekStart: 15 },
+    completedSeason,
+    rosters: managerIds.map((owner_id, index) => ({
+      roster_id: index + 1,
+      owner_id,
+      co_owners: [],
+      settings: { wins: 0, losses: 0, ties: 0, fpts: 0, fpts_decimal: 0 },
+    })),
+    users: managerIds.map((user_id, index) => ({
+      user_id,
+      username: `manager-${index + 1}`,
+      display_name: `Manager ${String.fromCharCode(65 + index)}`,
+      avatar: null,
+      is_owner: false,
+    })),
+    weeklyMatchups: weeks,
+    winnersBracket: [],
+  };
+}
+
+function transaction({
+  id,
+  type,
+  status = 'complete',
+  rosterIds,
+  adds,
+  drops,
+  bid,
+}: {
+  id: string;
+  type: SleeperTransaction['type'];
+  status?: string;
+  rosterIds: number[];
+  adds?: Record<string, number>;
+  drops?: Record<string, number>;
+  bid?: number;
+}): SleeperTransaction {
+  return {
+    transaction_id: id,
+    type,
+    status,
+    roster_ids: rosterIds,
+    adds,
+    drops,
+    settings: bid === undefined ? undefined : { waiver_bid: bid },
+  };
+}
+
+function draftPick({
+  playerId,
+  rosterId,
+  round,
+  slot,
+  pickNo,
+  keeper = null,
+}: {
+  playerId: string;
+  rosterId: number;
+  round: number;
+  slot: number;
+  pickNo: number;
+  keeper?: boolean | null;
+}): SleeperDraftPick {
+  return {
+    player_id: playerId,
+    picked_by: `manager-${String.fromCharCode(96 + rosterId)}`,
+    roster_id: rosterId,
+    round,
+    draft_slot: slot,
+    pick_no: pickNo,
+    is_keeper: keeper,
+  };
+}
+
+function findRecord(records: ReturnType<typeof calculateFrontOfficeRecords>, title: string) {
+  const result = records.find((record) => record.title === title);
+  assert.ok(result, `missing record: ${title}`);
+  return result;
+}
+
+const players: Record<string, SleeperPlayer> = {
+  'trade-in': { player_id: 'trade-in', full_name: 'Incoming Player', position: 'QB', team: 'BUF', injury_status: null },
+  'trade-out': { player_id: 'trade-out', full_name: 'Outgoing Player', position: 'RB', team: 'BUF', injury_status: null },
+  'trade-in-two': { player_id: 'trade-in-two', full_name: 'Second Incoming Player', position: 'WR', team: 'BUF', injury_status: null },
+  'trade-out-two': { player_id: 'trade-out-two', full_name: 'Second Outgoing Player', position: 'TE', team: 'BUF', injury_status: null },
+  'waiver-good': { player_id: 'waiver-good', full_name: 'Good Pickup', position: 'WR', team: 'BUF', injury_status: null },
+  'waiver-bad': { player_id: 'waiver-bad', full_name: 'Bad Pickup', position: 'TE', team: 'BUF', injury_status: null },
+  'waiver-zero': { player_id: 'waiver-zero', full_name: 'Zero Bid Pickup', position: 'RB', team: 'BUF', injury_status: null },
+  'draft-qb-22': { player_id: 'draft-qb-22', full_name: 'Draft QB 2022', position: 'QB', team: 'BUF', injury_status: null },
+  'draft-qb-23': { player_id: 'draft-qb-23', full_name: 'Draft QB 2023', position: 'QB', team: 'BUF', injury_status: null },
+  'draft-keeper': { player_id: 'draft-keeper', full_name: 'Keeper Pick', position: 'TE', team: 'BUF', injury_status: null },
+};
+
+test('calculates all 20 front-office records from completed transactions and drafts', () => {
+  const season2022 = season('2022', [week({ 1: { 'draft-qb-22': 30 } })]);
+  const season2023 = season('2023', [
+    week({ 1: { 'trade-in': 99, 'trade-in-two': 99, 'waiver-good': 90 }, 2: { 'trade-out': 80, 'trade-out-two': 80 }, 3: {}, 4: {} }),
+    week({ 1: { 'trade-in': 20, 'trade-in-two': 7, 'waiver-good': 12 }, 2: { 'trade-out': 40, 'trade-out-two': 5, 'draft-qb-23': 10 }, 3: { 'waiver-bad': 0, 'draft-keeper': 15 }, 4: { 'waiver-zero': 3 } }),
+    week({ 1: { 'trade-in': 30, 'trade-in-two': 3, 'waiver-good': 70 }, 2: { 'trade-out': 50, 'trade-out-two': 1 }, 3: {}, 4: { 'waiver-zero': 2 } }),
+  ]);
+  const transactions: FrontOfficeTransactionEvent[] = [
+    {
+      season: season2023,
+      week: 1,
+      transaction: transaction({
+        id: 'trade-1',
+        type: 'trade',
+        rosterIds: [1, 2],
+        adds: { 'trade-in': 1, 'trade-out': 2, 'trade-in-two': 1, 'trade-out-two': 2 },
+        drops: { 'trade-out': 1, 'trade-in': 2, 'trade-out-two': 1, 'trade-in-two': 2 },
+      }),
+    },
+    { season: season2023, week: 1, transaction: transaction({ id: 'waiver-good-1', type: 'waiver', rosterIds: [1], adds: { 'waiver-good': 1 }, bid: 5 }) },
+    { season: season2023, week: 1, transaction: transaction({ id: 'waiver-bad-1', type: 'waiver', rosterIds: [3], adds: { 'waiver-bad': 3 }, bid: 10 }) },
+    { season: season2023, week: 1, transaction: transaction({ id: 'waiver-zero-1', type: 'waiver', rosterIds: [4], adds: { 'waiver-zero': 4 }, bid: 0 }) },
+    { season: season2023, week: 1, transaction: transaction({ id: 'pending-1', type: 'waiver', status: 'pending', rosterIds: [2], adds: { 'waiver-bad': 2 }, bid: 99 }) },
+    { season: season2023, week: 3, transaction: transaction({ id: 'drop-good-1', type: 'free_agent', rosterIds: [1], drops: { 'waiver-good': 1 } }) },
+  ];
+  const drafts = [
+    {
+      season: season2022,
+      draft: { draft_id: 'draft-2022', season: '2022', status: 'complete' } satisfies SleeperDraft,
+      picks: [draftPick({ playerId: 'draft-qb-22', rosterId: 1, round: 1, slot: 1, pickNo: 1 })],
+    },
+    {
+      season: season2023,
+      draft: { draft_id: 'draft-2023', season: '2023', status: 'complete' } satisfies SleeperDraft,
+      picks: [
+        draftPick({ playerId: 'draft-qb-23', rosterId: 2, round: 1, slot: 1, pickNo: 1 }),
+        draftPick({ playerId: 'draft-keeper', rosterId: 3, round: 5, slot: 3, pickNo: 19, keeper: true }),
+      ],
+    },
+    {
+      season: season2023,
+      draft: { draft_id: 'draft-paused', season: '2023', status: 'paused' } satisfies SleeperDraft,
+      picks: [draftPick({ playerId: 'draft-qb-23', rosterId: 1, round: 1, slot: 1, pickNo: 1 })],
+    },
+  ];
+  const records = calculateFrontOfficeRecords({
+    seasons: [season2022, season2023],
+    transactions,
+    drafts,
+    players,
+  });
+
+  assert.equal(records.length, 20);
+  assert.equal(findRecord(records, 'Most Trades').rows[0].value, 1);
+  assert.equal(findRecord(records, 'Most Roster Moves').rows[0].managerName, 'Manager A');
+  assert.equal(findRecord(records, 'Most Roster Moves').rows[0].value, 7);
+  assert.equal(findRecord(records, 'Most Frequent Trade Partners').rows[0].managerIds.includes('manager-a'), true);
+  assert.equal(findRecord(records, 'Career Trade Value').rows.find((row) => row.managerIds.includes('manager-a'))?.value, -36);
+  assert.equal(findRecord(records, 'Biggest Trade Heist').rows[0].managerIds[0], 'manager-b');
+  assert.equal(findRecord(records, 'Biggest Trade Heist').rows[0].value, 36);
+  assert.equal(findRecord(records, 'Costliest Trade Side').rows[0].managerIds[0], 'manager-a');
+  assert.equal(findRecord(records, 'Costliest Trade Side').rows[0].value, 36);
+  assert.equal(findRecord(records, 'Career Waiver Value').rows.find((row) => row.managerIds.includes('manager-a'))?.value, 12);
+  assert.equal(findRecord(records, 'Greatest Pickup').rows[0].managerName, 'Manager A');
+  assert.equal(findRecord(records, 'Greatest Pickup').rows[0].value, 12);
+  assert.equal(findRecord(records, 'The Ones That Got Away').rows[0].managerName, 'Manager A');
+  assert.equal(findRecord(records, 'The Ones That Got Away').rows[0].value, 90);
+  assert.equal(findRecord(records, 'Highest FAAB Bid').rows[0].value, 10);
+  assert.equal(findRecord(records, 'Best FAAB Acquisition').rows[0].managerName, 'Manager A');
+  assert.equal(findRecord(records, 'Best FAAB Acquisition').rows[0].value, 12);
+  assert.equal(findRecord(records, 'Worst FAAB Acquisition').rows[0].managerName, 'Manager C');
+  assert.equal(findRecord(records, 'Worst FAAB Acquisition').rows[0].value, 0);
+  assert.equal(findRecord(records, 'FAAB Return on Investment').rows.find((row) => row.managerIds.includes('manager-a'))?.value, 2.4);
+  assert.equal(findRecord(records, 'FAAB Return on Investment').rows.some((row) => row.managerIds.includes('manager-d')), false);
+  assert.equal(findRecord(records, 'Greatest Draft Pick').rows[0].managerName, 'Manager A');
+  assert.equal(findRecord(records, 'Greatest Draft Pick').rows[0].value, 20);
+  assert.equal(findRecord(records, 'Biggest Draft Bust').rows[0].managerName, 'Manager B');
+  assert.equal(findRecord(records, 'Biggest Draft Bust').rows[0].value, 20);
+  assert.equal(findRecord(records, 'Greatest Keeper').rows[0].value, 15);
+  assert.equal(findRecord(records, 'Best Career Drafter').rows[0].managerName, 'Manager A');
+  assert.equal(findRecord(records, 'Best Career Drafter').rows[0].value, 30);
+  assert.equal(findRecord(records, 'Best Draft Season').rows[0].managerName, 'Manager A');
+  assert.equal(findRecord(records, 'Worst Draft Season').rows[0].managerName, 'Manager B');
+  assert.equal(findRecord(records, 'Best Drafter by Position').rows[0].managerName, 'Manager A · QB');
+});
+
+test('keeps unsupported and unfinished source rows empty and ignores same-week points', () => {
+  const currentSeason = season('2023', [
+    week({ 1: { 'waiver-good': 100 }, 2: {}, 3: {}, 4: {} }),
+    week({ 1: {}, 2: {}, 3: {}, 4: {} }),
+  ], false);
+  const records = calculateFrontOfficeRecords({
+    seasons: [currentSeason],
+    transactions: [{
+      season: currentSeason,
+      week: 1,
+      transaction: transaction({ id: 'same-week', type: 'waiver', rosterIds: [1], adds: { 'waiver-good': 1 }, bid: 0 }),
+    }],
+    drafts: [{
+      season: currentSeason,
+      draft: { draft_id: 'incomplete-draft', season: '2023', status: 'complete' },
+      picks: [draftPick({ playerId: 'waiver-good', rosterId: 1, round: 1, slot: 1, pickNo: 1, keeper: true })],
+    }],
+    players,
+  });
+  assert.equal(records.length, 20);
+  assert.equal(findRecord(records, 'Greatest Pickup').rows[0].value, 0);
+  assert.equal(findRecord(records, 'Highest FAAB Bid').rows.length, 0);
+  assert.equal(findRecord(records, 'Greatest Keeper').rows.length, 0);
+  assert.equal(findRecord(records, 'Greatest Draft Pick').rows.length, 0);
+  assert.equal(findRecord(records, 'Biggest Draft Bust').rows.length, 0);
+});
+
+test('counts pick-only trades as activity but leaves player-value records empty', () => {
+  const draftSeason = season('2023', [week({ 1: {}, 2: {}, 3: {}, 4: {} })]);
+  const records = calculateFrontOfficeRecords({
+    seasons: [draftSeason],
+    transactions: [{
+      season: draftSeason,
+      week: 1,
+      transaction: transaction({ id: 'pick-only-trade', type: 'trade', rosterIds: [1, 2] }),
+    }],
+    drafts: [],
+    players,
+  });
+  assert.equal(findRecord(records, 'Most Trades').rows.length, 2);
+  assert.equal(findRecord(records, 'Career Trade Value').rows.length, 0);
+  assert.equal(findRecord(records, 'Biggest Trade Heist').rows.length, 0);
+  assert.equal(findRecord(records, 'Costliest Trade Side').rows.length, 0);
+});
+
+test('returns all front-office records with empty rows when source history is absent', () => {
+  const records = calculateFrontOfficeRecords({ seasons: [], transactions: [], drafts: [], players: {} });
+  assert.equal(records.length, 20);
+  assert.ok(records.every((record) => record.rows.length === 0));
+});

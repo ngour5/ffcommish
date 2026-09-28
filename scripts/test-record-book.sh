@@ -17,10 +17,12 @@ trap 'rm -rf "$test_output"' EXIT INT TERM
   tests/season-records.test.ts \
   tests/matchup-records.test.ts \
   tests/streak-records.test.ts \
-  tests/player-records.test.ts
+  tests/player-records.test.ts \
+  tests/front-office-records.test.ts
 
 node --test \
   "$test_output/tests/season-records.test.js" \
   "$test_output/tests/matchup-records.test.js" \
   "$test_output/tests/streak-records.test.js" \
-  "$test_output/tests/player-records.test.js"
+  "$test_output/tests/player-records.test.js" \
+  "$test_output/tests/front-office-records.test.js"

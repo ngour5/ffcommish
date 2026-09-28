@@ -4,6 +4,7 @@ import { filterMatchupRecords, getMatchupRecords, type MatchupRecordFormat } fro
 import { getSeasonRecords, type SeasonValueFormat } from '@/lib/season-records';
 import { getStreakRecords, type StreakRecordFormat } from '@/lib/streak-records';
 import { filterPlayerRecords, getPlayerRecords, type PlayerRecordFormat } from '@/lib/player-records';
+import { getFrontOfficeRecords, type FrontOfficeRecordFormat } from '@/lib/front-office-records';
 import { getLeagueChain } from '@/lib/sleeper';
 
 interface Props {
@@ -31,7 +32,7 @@ interface DisplayRecord {
   group: string;
   title: string;
   description: string;
-  format: CareerValueFormat | SeasonValueFormat | MatchupRecordFormat | StreakRecordFormat | PlayerRecordFormat;
+  format: CareerValueFormat | SeasonValueFormat | MatchupRecordFormat | StreakRecordFormat | PlayerRecordFormat | FrontOfficeRecordFormat;
   rows: DisplayRecordRow[];
 }
 
@@ -39,11 +40,21 @@ function queryValue(value: string | string[] | undefined): string | undefined {
   return typeof value === 'string' ? value : value?.[0];
 }
 
+function formatRecordValue(value: number, format: DisplayRecord['format']): string {
+  if (format === 'currency') return `$${new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(value)}`;
+  if (format === 'ratio') return `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(value)} pts per $1`;
+  if (format === 'signed-points') {
+    const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(value);
+    return `${value > 0 ? '+' : ''}${number} pts`;
+  }
+  return formatCareerValue(value, format);
+}
+
 export default async function CareerRecordsPage({ params, searchParams }: Props) {
   const [{ leagueId }, query] = await Promise.all([params, searchParams]);
   const rootLeagueId = queryValue(query.rootLeagueId) ?? leagueId;
   const categoryValue = queryValue(query.category);
-  const category = categoryValue === 'seasons' || categoryValue === 'matchups' || categoryValue === 'streaks' || categoryValue === 'players'
+  const category = categoryValue === 'seasons' || categoryValue === 'matchups' || categoryValue === 'streaks' || categoryValue === 'players' || categoryValue === 'front-office'
     ? categoryValue
     : 'career';
   const timeframeValue = queryValue(query.timeframe);
@@ -119,6 +130,18 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
         value: row.value,
       })),
     }));
+  } else if (category === 'front-office') {
+    const data = await getFrontOfficeRecords(chain, timeframe);
+    managers = data.managers;
+    seasons = data.seasons;
+    visibleRecords = data.records.map((record) => ({
+      id: record.id,
+      group: record.group,
+      title: record.title,
+      description: record.description,
+      format: record.format,
+      rows: record.rows.filter((row) => managerId === 'everyone' || row.managerIds.includes(managerId)),
+    }));
   } else {
     const data = await getCareerRecords(chain, timeframe);
     managers = data.managers;
@@ -141,7 +164,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
   const backHref = rootLeagueId === leagueId ? `/league/${leagueId}` : `/league/${leagueId}?rootLeagueId=${rootLeagueId}`;
   const timeframeParam = timeframe === 'all' ? '' : `&timeframe=${timeframe}`;
   const managerParam = managerId === 'everyone' ? '' : `&manager=${encodeURIComponent(managerId)}`;
-  const categoryHref = (nextCategory: 'career' | 'seasons' | 'matchups' | 'streaks' | 'players') => {
+  const categoryHref = (nextCategory: 'career' | 'seasons' | 'matchups' | 'streaks' | 'players' | 'front-office') => {
     const stageParam = (nextCategory === 'career' || nextCategory === 'matchups' || nextCategory === 'players') && stage !== 'all' ? `&stage=${stage}` : '';
     return `/league/${leagueId}/records?rootLeagueId=${encodeURIComponent(rootLeagueId)}${timeframeParam}${managerParam}${stageParam}&category=${nextCategory}`;
   };
@@ -151,6 +174,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
     matchups: { label: 'matchup', groups: ['Scoring, Margins & Drama'] },
     streaks: { label: 'streak and milestone', groups: ['Weekly Streaks', 'Droughts', 'Season Streaks', 'Milestone Wall'] },
     players: { label: 'player', groups: ['Player Performances', 'Position Crowns', 'Lineup Management', 'Team Raw Stats · Careers', 'Team Raw Stats · Seasons', 'Team Raw Stats · Weeks', 'Player Raw Stats · Careers', 'Player Raw Stats · Seasons', 'Player Raw Stats · Weeks'] },
+    'front-office': { label: 'front office', groups: ['Activity', 'Trades', 'Waivers & FAAB', 'Draft'] },
   } satisfies Record<typeof category, { label: string; groups: string[] }>;
   const { label: categoryLabel, groups: groupNames } = categoryConfig[category];
 
@@ -183,6 +207,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
             { id: 'matchups' as const, label: 'Matchups', count: 9 },
             { id: 'players' as const, label: 'Players & Lineups', count: 78 },
             { id: 'streaks' as const, label: 'Streaks & Milestones', count: 16 },
+            { id: 'front-office' as const, label: 'Front Office', count: 20 },
           ].map((item) => (
             <Link
               key={item.id}
@@ -197,7 +222,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
           ))}
         </nav>
 
-        <form action={`/league/${leagueId}/records`} method="get" className={`mb-8 grid gap-3 rounded-2xl border border-gray-700 bg-gray-900 p-4 ${category === 'seasons' || category === 'streaks' ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
+        <form action={`/league/${leagueId}/records`} method="get" className={`mb-8 grid gap-3 rounded-2xl border border-gray-700 bg-gray-900 p-4 ${category === 'seasons' || category === 'streaks' || category === 'front-office' ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
           <input type="hidden" name="rootLeagueId" value={rootLeagueId} />
           <input type="hidden" name="category" value={category} />
           <label className="block">
@@ -234,7 +259,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
               </select>
             </label>
           ) : null}
-          <button type="submit" className={`rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-green-500 ${category === 'seasons' || category === 'streaks' ? 'sm:col-span-2' : 'sm:col-span-3'} sm:justify-self-end`}>
+          <button type="submit" className={`rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-green-500 ${category === 'seasons' || category === 'streaks' || category === 'front-office' ? 'sm:col-span-2' : 'sm:col-span-3'} sm:justify-self-end`}>
             Apply filters
           </button>
         </form>
@@ -267,7 +292,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
                           </span>
                           <span className="flex shrink-0 items-center gap-2">
                             <span className="text-xl font-bold tabular-nums text-green-300">
-                              {leader ? formatCareerValue(leader.value, record.format) : '—'}
+                              {leader ? formatRecordValue(leader.value, record.format) : '—'}
                             </span>
                             <span aria-hidden="true" className="text-xl text-amber-400 transition-transform group-open:rotate-90">›</span>
                           </span>
@@ -282,7 +307,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
                                     <span className="block truncate text-gray-300">{row.managerName}</span>
                                     {row.context ? <span className="block truncate text-xs text-gray-500">{row.context}</span> : null}
                                   </span>
-                                  <span className="font-semibold tabular-nums text-gray-100">{formatCareerValue(row.value, record.format)}</span>
+                                  <span className="font-semibold tabular-nums text-gray-100">{formatRecordValue(row.value, record.format)}</span>
                                 </li>
                               ))}
                             </ol>

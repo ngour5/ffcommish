@@ -36,7 +36,7 @@ export interface PlayerRecordBookData {
   seasons: string[];
 }
 
-interface PlayerObservation {
+export interface PlayerObservation {
   playerId: string;
   rosterId: number;
   playerName: string;
@@ -184,18 +184,23 @@ function matchupGroups(matchups: Matchup[]): [Matchup, Matchup][] {
   return [...groups.values()].filter((group): group is [Matchup, Matchup] => group.length === 2);
 }
 
-function rowsForStage(season: SeasonData, week: number, stage: PlayerRecordStage): Matchup[] {
+function rowsForStage(season: SeasonData, week: number, stage: PlayerRecordStage, includeConsolation = false): Matchup[] {
   const playoffWeekStart = season.entry.playoffWeekStart ?? 15;
   const currentStage: MatchupStage = week < playoffWeekStart ? 'regular' : 'playoffs';
   if (stage !== 'all' && currentStage !== stage) return [];
-  const bracketPairs = currentStage === 'playoffs' ? bracketRosterPairs(season) : null;
+  const bracketPairs = currentStage === 'playoffs' && !includeConsolation ? bracketRosterPairs(season) : null;
   return matchupGroups(season.weeklyMatchups[week - 1] ?? []).flatMap(([first, second]) => {
     if (bracketPairs && !bracketPairs.has(pairKey(first.roster_id, second.roster_id))) return [];
     return [first, second];
   });
 }
 
-function observationsFor(seasons: SeasonData[], players: Record<string, SleeperPlayer>, stage: PlayerRecordStage): PlayerObservation[] {
+function observationsFor(
+  seasons: SeasonData[],
+  players: Record<string, SleeperPlayer>,
+  stage: PlayerRecordStage,
+  includeConsolation = false,
+): PlayerObservation[] {
   const observations: PlayerObservation[] = [];
   for (const season of seasons) {
     const ownersByRoster = new Map(season.rosters.map((roster) => [roster.roster_id, ownerIds(roster)]));
@@ -203,7 +208,7 @@ function observationsFor(seasons: SeasonData[], players: Record<string, SleeperP
     for (let week = 1; week <= season.weeklyMatchups.length; week += 1) {
       const playoffWeekStart = season.entry.playoffWeekStart ?? 15;
       const gameStage: MatchupStage = week < playoffWeekStart ? 'regular' : 'playoffs';
-      for (const team of rowsForStage(season, week, stage)) {
+      for (const team of rowsForStage(season, week, stage, includeConsolation)) {
         const managerIds = ownersByRoster.get(team.roster_id) ?? [];
         if (managerIds.length === 0) continue;
         const manager = managerName(managerIds, names);
@@ -231,6 +236,18 @@ function observationsFor(seasons: SeasonData[], players: Record<string, SleeperP
     }
   }
   return observations;
+}
+
+export function getPlayerObservations({
+  seasons,
+  players,
+  includeConsolation = false,
+}: {
+  seasons: SeasonData[];
+  players: Record<string, SleeperPlayer>;
+  includeConsolation?: boolean;
+}): PlayerObservation[] {
+  return observationsFor(seasons, players, 'all', includeConsolation);
 }
 
 function uniquePlayerWeeks(observations: PlayerObservation[]): PlayerObservation[] {
