@@ -15,6 +15,10 @@ trap 'rm -rf "$test_output"' EXIT INT TERM
   --outDir "$test_output" \
   node_modules/next/types/global.d.ts \
   tests/season-records.test.ts \
-  tests/matchup-records.test.ts
+  tests/matchup-records.test.ts \
+  tests/streak-records.test.ts
 
-node --test "$test_output/tests/season-records.test.js" "$test_output/tests/matchup-records.test.js"
+node --test \
+  "$test_output/tests/season-records.test.js" \
+  "$test_output/tests/matchup-records.test.js" \
+  "$test_output/tests/streak-records.test.js"

@@ -13,6 +13,7 @@ import {
 
 export interface SeasonData {
   entry: LeagueYearEntry;
+  completedSeason: boolean;
   rosters: Roster[];
   users: LeagueUser[];
   weeklyMatchups: Matchup[][];
@@ -62,7 +63,14 @@ export async function loadSeasonData(
     )),
   ]);
 
-  return { entry, rosters, users, weeklyMatchups, winnersBracket };
+  return {
+    entry,
+    completedSeason: entry.season < currentNFLSeason,
+    rosters,
+    users,
+    weeklyMatchups,
+    winnersBracket,
+  };
 }
 
 export async function loadSeasonHistory(entries: LeagueYearEntry[]): Promise<SeasonData[]> {

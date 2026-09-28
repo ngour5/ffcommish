@@ -10,6 +10,7 @@ function makeMatchup(rosterId: number, matchupId: number, points: number) {
 function makeSeason(): SeasonData {
   return {
     entry: { season: '2023', leagueId: 'league-2023', playoffWeekStart: 3 },
+    completedSeason: true,
     rosters: [
       { roster_id: 1, owner_id: 'manager-a', co_owners: [], settings: { wins: 0, losses: 0, ties: 0, fpts: 0, fpts_decimal: 0 } },
       { roster_id: 2, owner_id: 'manager-b', co_owners: [], settings: { wins: 0, losses: 0, ties: 0, fpts: 0, fpts_decimal: 0 } },
