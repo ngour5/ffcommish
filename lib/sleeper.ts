@@ -41,7 +41,7 @@ export function getLeagueMatchups(leagueId: string, week: number, options?: { re
 }
 
 export function getLeagueWinnersBracket(leagueId: string, options?: { revalidate?: number }) {
-  return sleeperFetch<BracketGame[]>(`/league/${leagueId}/winners_bracket`, options);
+  return sleeperFetch<BracketMatch[]>(`/league/${leagueId}/winners_bracket`, options);
 }
 
 export function getNFLState() {
@@ -175,8 +175,8 @@ export interface BracketGame {
   m: number;
   t1: number | { w: number } | { l: number };
   t2: number | { w: number } | { l: number };
-  w: number | null;
-  l: number | null;
+  w?: number | null;
+  l?: number | null;
   p?: number | null;
 }
 
@@ -188,14 +188,9 @@ export interface SleeperPlayer {
   injury_status: string | null;
 }
 
-export interface BracketMatch {
-  r: number;
-  m: number;
-  t1: number | null;
-  t2: number | null;
+export interface BracketMatch extends BracketGame {
   w: number | null;
   l: number | null;
-  p?: number;
 }
 
 export interface NFLState {
