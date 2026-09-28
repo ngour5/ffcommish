@@ -1,15 +1,9 @@
 import {
-  getLeagueMatchups,
-  getLeagueRosters,
-  getLeagueUsers,
-  getLeagueWinnersBracket,
-  getNFLState,
   type BracketGame,
   type LeagueYearEntry,
-  type LeagueUser,
   type Matchup,
-  type Roster,
 } from './sleeper';
+import { loadSeasonHistory, ownerIds, type SeasonData } from './season-data';
 
 export type CareerStage = 'regular' | 'playoffs';
 export type CareerCategory = 'Winning' | 'Scoring' | 'Playoffs' | 'Hardware' | 'Luck & Schedule';
@@ -89,14 +83,6 @@ interface SeasonTeamStats {
   allPlayComparisons: number;
 }
 
-interface SeasonData {
-  entry: LeagueYearEntry;
-  rosters: Roster[];
-  users: LeagueUser[];
-  weeklyMatchups: Matchup[][];
-  winnersBracket: BracketGame[];
-}
-
 type MetricSpec = Pick<CareerRecord, 'id' | 'category' | 'stage' | 'title' | 'description' | 'format'> & {
   direction: 'high' | 'low';
   read: (manager: MutableManagerStats) => number | null;
@@ -155,28 +141,8 @@ function managerStatsFor(
   return created;
 }
 
-function ownerIds(roster: Roster): string[] {
-  return [...new Set([roster.owner_id, ...(roster.co_owners ?? [])])];
-}
-
 function rosterPairKey(first: number, second: number): string {
   return first < second ? `${first}:${second}` : `${second}:${first}`;
-}
-
-function completedWeeksForSeason({
-  leagueSeason,
-  nflSeason,
-  displayWeek,
-  maxWeeks = 18,
-}: {
-  leagueSeason: string;
-  nflSeason: string;
-  displayWeek: number;
-  maxWeeks?: number;
-}): number {
-  if (leagueSeason < nflSeason) return maxWeeks;
-  if (leagueSeason > nflSeason) return 0;
-  return Math.min(Math.max(displayWeek - 1, 0), maxWeeks);
 }
 
 function matchupGroups(matchups: Matchup[]): Matchup[][] {
@@ -447,32 +413,6 @@ function processPlayoffs(
   }
 }
 
-async function loadSeason(
-  entry: LeagueYearEntry,
-  currentNFLSeason: string,
-  displayWeek: number,
-): Promise<SeasonData> {
-  const options = entry.season < currentNFLSeason ? { revalidate: 86400 } : undefined;
-  const completedWeeks = completedWeeksForSeason({
-    leagueSeason: entry.season,
-    nflSeason: currentNFLSeason,
-    displayWeek,
-  });
-  const playoffWeekStart = entry.playoffWeekStart ?? 15;
-  const [rosters, users, winnersBracket, weeklyMatchups] = await Promise.all([
-    getLeagueRosters(entry.leagueId, options),
-    getLeagueUsers(entry.leagueId, options),
-    completedWeeks >= playoffWeekStart
-      ? getLeagueWinnersBracket(entry.leagueId, options)
-      : Promise.resolve<BracketGame[]>([]),
-    Promise.all(Array.from({ length: completedWeeks }, (_, index) =>
-      getLeagueMatchups(entry.leagueId, index + 1, options),
-    )),
-  ]);
-
-  return { entry, rosters, users, weeklyMatchups, winnersBracket };
-}
-
 function makeMetrics(): MetricSpec[] {
   const regularWeeks = (manager: MutableManagerStats) => manager.regularWeeks > 0;
   const playoffs = (manager: MutableManagerStats) => manager.playoffAppearanceSeasons.size > 0;
@@ -564,11 +504,8 @@ export async function getCareerRecords(
   leagueChain: LeagueYearEntry[],
   timeframe: 'all' | 'last3' | 'last5',
 ): Promise<CareerPageData> {
-  const nflState = await getNFLState();
   const selectedChain = timeframe === 'all' ? leagueChain : leagueChain.slice(-Number(timeframe.slice(4)));
-  const seasons = await Promise.all(selectedChain.map((entry) =>
-    loadSeason(entry, nflState.season, nflState.display_week),
-  ));
+  const seasons = await loadSeasonHistory(selectedChain);
   const managers = new Map<string, MutableManagerStats>();
   const names = new Map<string, string>();
 

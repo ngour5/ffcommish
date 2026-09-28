@@ -4,6 +4,7 @@ import path from 'path';
 export default defineConfig({
   test: {
     environment: 'node',
+    include: ['lib/**/*.test.ts'],
   },
   resolve: {
     alias: {
