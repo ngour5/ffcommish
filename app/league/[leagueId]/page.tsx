@@ -72,6 +72,19 @@ export default async function LeaguePage({ params, searchParams }: Props) {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           <Link
+            href={`/league/${leagueId}/records${yearScopedQuery}`}
+            className="group bg-gray-800 hover:bg-gray-700 border border-gray-700 hover:border-green-500 rounded-2xl p-8 transition-all"
+          >
+            <div className="text-4xl mb-4">📖</div>
+            <h2 className="text-xl font-bold text-white group-hover:text-green-400 transition-colors mb-2">
+              Record Book
+            </h2>
+            <p className="text-gray-400 text-sm">
+              Career records across every season in your league&apos;s history.
+            </p>
+          </Link>
+
+          <Link
             href={`/league/${leagueId}/rankings${yearScopedQuery}`}
             className="group bg-gray-800 hover:bg-gray-700 border border-gray-700 hover:border-green-500 rounded-2xl p-8 transition-all"
           >
