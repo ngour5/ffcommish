@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { filterCareerRecords, formatCareerValue, getCareerRecords, type CareerValueFormat } from '@/lib/career-records';
+import { filterMatchupRecords, getMatchupRecords, type MatchupRecordFormat } from '@/lib/matchup-records';
 import { getSeasonRecords, type SeasonValueFormat } from '@/lib/season-records';
 import { getLeagueChain } from '@/lib/sleeper';
 
@@ -27,7 +28,7 @@ interface DisplayRecord {
   group: string;
   title: string;
   description: string;
-  format: CareerValueFormat | SeasonValueFormat;
+  format: CareerValueFormat | SeasonValueFormat | MatchupRecordFormat;
   rows: DisplayRecordRow[];
 }
 
@@ -39,7 +40,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
   const [{ leagueId }, query] = await Promise.all([params, searchParams]);
   const rootLeagueId = queryValue(query.rootLeagueId) ?? leagueId;
   const categoryValue = queryValue(query.category);
-  const category = categoryValue === 'seasons' ? 'seasons' : 'career';
+  const category = categoryValue === 'seasons' || categoryValue === 'matchups' ? categoryValue : 'career';
   const timeframeValue = queryValue(query.timeframe);
   const timeframe = timeframeValue === 'last3' || timeframeValue === 'last5' ? timeframeValue : 'all';
   const managerId = queryValue(query.manager) ?? 'everyone';
@@ -60,6 +61,24 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
       description: record.description,
       format: record.format,
       rows: record.rows.filter((row) => managerId === 'everyone' || row.managerIds.includes(managerId)),
+    }));
+  } else if (category === 'matchups') {
+    const data = await getMatchupRecords(chain, timeframe);
+    managers = data.managers;
+    seasons = data.seasons;
+    visibleRecords = filterMatchupRecords({ records: data.records, managerId, stage }).map((record) => ({
+      id: record.id,
+      group: record.group,
+      title: record.title,
+      description: record.description,
+      format: record.format,
+      rows: record.rows.map((row) => ({
+        key: row.key,
+        managerIds: row.managerIds,
+        managerName: row.managerName,
+        context: row.context,
+        value: row.value,
+      })),
     }));
   } else {
     const data = await getCareerRecords(chain, timeframe);
@@ -83,13 +102,16 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
   const backHref = rootLeagueId === leagueId ? `/league/${leagueId}` : `/league/${leagueId}?rootLeagueId=${rootLeagueId}`;
   const timeframeParam = timeframe === 'all' ? '' : `&timeframe=${timeframe}`;
   const managerParam = managerId === 'everyone' ? '' : `&manager=${encodeURIComponent(managerId)}`;
-  const categoryHref = (nextCategory: 'career' | 'seasons') => {
-    const stageParam = nextCategory === 'career' && stage !== 'all' ? `&stage=${stage}` : '';
+  const categoryHref = (nextCategory: 'career' | 'seasons' | 'matchups') => {
+    const stageParam = nextCategory !== 'seasons' && stage !== 'all' ? `&stage=${stage}` : '';
     return `/league/${leagueId}/records?rootLeagueId=${encodeURIComponent(rootLeagueId)}${timeframeParam}${managerParam}${stageParam}&category=${nextCategory}`;
   };
   const groupNames = category === 'seasons'
     ? ['Best Seasons', 'Lowlights', 'Luck & Schedule']
-    : ['Winning', 'Scoring', 'Playoffs', 'Hardware', 'Luck & Schedule'];
+    : category === 'matchups'
+      ? ['Scoring, Margins & Drama']
+      : ['Winning', 'Scoring', 'Playoffs', 'Hardware', 'Luck & Schedule'];
+  const categoryLabel = category === 'seasons' ? 'season' : category === 'matchups' ? 'matchup' : 'career';
 
   return (
     <main className="flex-1 flex flex-col items-center px-4 py-10 sm:py-14">
@@ -109,7 +131,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
             </p>
           </div>
           <div className="rounded-xl border border-gray-700 bg-gray-800 px-4 py-3 text-sm text-gray-300">
-            {visibleRecords.length} {category === 'seasons' ? 'season' : 'career'} records
+            {visibleRecords.length} {categoryLabel} records
           </div>
         </div>
 
@@ -117,6 +139,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
           {[
             { id: 'career' as const, label: 'Career', count: 25 },
             { id: 'seasons' as const, label: 'Seasons', count: 17 },
+            { id: 'matchups' as const, label: 'Matchups', count: 9 },
           ].map((item) => (
             <Link
               key={item.id}
@@ -131,7 +154,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
           ))}
         </nav>
 
-        <form action={`/league/${leagueId}/records`} method="get" className={`mb-8 grid gap-3 rounded-2xl border border-gray-700 bg-gray-900 p-4 ${category === 'career' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+        <form action={`/league/${leagueId}/records`} method="get" className={`mb-8 grid gap-3 rounded-2xl border border-gray-700 bg-gray-900 p-4 ${category === 'seasons' ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
           <input type="hidden" name="rootLeagueId" value={rootLeagueId} />
           <input type="hidden" name="category" value={category} />
           <label className="block">
@@ -149,7 +172,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
               {managers.map((manager) => <option key={manager.id} value={manager.id}>{manager.name}</option>)}
             </select>
           </label>
-          {category === 'career' ? (
+          {category !== 'seasons' ? (
             <label className="block">
               <span className="mb-2 block text-[11px] font-bold uppercase tracking-[0.18em] text-gray-500">Stage</span>
               <select name="stage" defaultValue={stage} className="w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2.5 text-sm font-medium text-gray-100 outline-none focus:border-green-500">
@@ -159,7 +182,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
               </select>
             </label>
           ) : null}
-          <button type="submit" className={`rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-green-500 ${category === 'career' ? 'sm:col-span-3' : 'sm:col-span-2'} sm:justify-self-end`}>
+          <button type="submit" className={`rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-green-500 ${category === 'seasons' ? 'sm:col-span-2' : 'sm:col-span-3'} sm:justify-self-end`}>
             Apply filters
           </button>
         </form>
@@ -185,10 +208,10 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
                           <span className="min-w-0 flex-1">
                             <span className="block text-base font-bold uppercase leading-tight text-gray-100">{record.title}</span>
                             <span className="mt-1.5 block text-sm leading-snug text-gray-400">{record.description}</span>
-                              <span className="mt-3 block text-[11px] font-bold uppercase tracking-wide text-gray-500">
-                                Record holder <span className="ml-1 text-gray-200">{leader?.managerName ?? 'No result yet'}</span>
-                                {leader?.context ? <span className="ml-1 normal-case text-gray-500">· {leader.context}</span> : null}
-                              </span>
+                            <span className="mt-3 block text-[11px] font-bold uppercase tracking-wide text-gray-500">
+                              Record holder <span className="ml-1 text-gray-200">{leader?.managerName ?? 'No result yet'}</span>
+                              {leader?.context ? <span className="ml-1 normal-case text-gray-500">· {leader.context}</span> : null}
+                            </span>
                           </span>
                           <span className="flex shrink-0 items-center gap-2">
                             <span className="text-xl font-bold tabular-nums text-green-300">
