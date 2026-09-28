@@ -3,6 +3,7 @@ import { filterCareerRecords, formatCareerValue, getCareerRecords, type CareerVa
 import { filterMatchupRecords, getMatchupRecords, type MatchupRecordFormat } from '@/lib/matchup-records';
 import { getSeasonRecords, type SeasonValueFormat } from '@/lib/season-records';
 import { getStreakRecords, type StreakRecordFormat } from '@/lib/streak-records';
+import { filterPlayerRecords, getPlayerRecords, type PlayerRecordFormat } from '@/lib/player-records';
 import { getLeagueChain } from '@/lib/sleeper';
 
 interface Props {
@@ -13,6 +14,7 @@ interface Props {
     manager?: string | string[];
     stage?: string | string[];
     category?: string | string[];
+    position?: string | string[];
   }>;
 }
 
@@ -29,7 +31,7 @@ interface DisplayRecord {
   group: string;
   title: string;
   description: string;
-  format: CareerValueFormat | SeasonValueFormat | MatchupRecordFormat | StreakRecordFormat;
+  format: CareerValueFormat | SeasonValueFormat | MatchupRecordFormat | StreakRecordFormat | PlayerRecordFormat;
   rows: DisplayRecordRow[];
 }
 
@@ -41,7 +43,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
   const [{ leagueId }, query] = await Promise.all([params, searchParams]);
   const rootLeagueId = queryValue(query.rootLeagueId) ?? leagueId;
   const categoryValue = queryValue(query.category);
-  const category = categoryValue === 'seasons' || categoryValue === 'matchups' || categoryValue === 'streaks'
+  const category = categoryValue === 'seasons' || categoryValue === 'matchups' || categoryValue === 'streaks' || categoryValue === 'players'
     ? categoryValue
     : 'career';
   const timeframeValue = queryValue(query.timeframe);
@@ -49,9 +51,12 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
   const managerId = queryValue(query.manager) ?? 'everyone';
   const stageValue = queryValue(query.stage);
   const stage = stageValue === 'regular' || stageValue === 'playoffs' ? stageValue : 'all';
+  const positionValue = queryValue(query.position);
+  const position = positionValue?.toLowerCase() === 'all' ? 'all' : positionValue?.toUpperCase() ?? 'all';
   const chain = await getLeagueChain(rootLeagueId);
   let managers: { id: string; name: string }[];
   let seasons: string[];
+  let positions: string[] = [];
   let visibleRecords: DisplayRecord[];
   if (category === 'seasons') {
     const data = await getSeasonRecords(chain, timeframe);
@@ -95,6 +100,25 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
       format: record.format,
       rows: record.rows.filter((row) => managerId === 'everyone' || row.managerIds.includes(managerId)),
     }));
+  } else if (category === 'players') {
+    const data = await getPlayerRecords(chain, timeframe, stage);
+    managers = data.managers;
+    seasons = data.seasons;
+    positions = data.positions;
+    visibleRecords = filterPlayerRecords({ records: data.records, managerId, position }).map((record) => ({
+      id: record.id,
+      group: record.group,
+      title: record.title,
+      description: record.description,
+      format: record.format,
+      rows: record.rows.map((row) => ({
+        key: row.key,
+        managerIds: row.managerIds,
+        managerName: row.subject.label,
+        context: row.context,
+        value: row.value,
+      })),
+    }));
   } else {
     const data = await getCareerRecords(chain, timeframe);
     managers = data.managers;
@@ -117,24 +141,18 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
   const backHref = rootLeagueId === leagueId ? `/league/${leagueId}` : `/league/${leagueId}?rootLeagueId=${rootLeagueId}`;
   const timeframeParam = timeframe === 'all' ? '' : `&timeframe=${timeframe}`;
   const managerParam = managerId === 'everyone' ? '' : `&manager=${encodeURIComponent(managerId)}`;
-  const categoryHref = (nextCategory: 'career' | 'seasons' | 'matchups' | 'streaks') => {
-    const stageParam = (nextCategory === 'career' || nextCategory === 'matchups') && stage !== 'all' ? `&stage=${stage}` : '';
+  const categoryHref = (nextCategory: 'career' | 'seasons' | 'matchups' | 'streaks' | 'players') => {
+    const stageParam = (nextCategory === 'career' || nextCategory === 'matchups' || nextCategory === 'players') && stage !== 'all' ? `&stage=${stage}` : '';
     return `/league/${leagueId}/records?rootLeagueId=${encodeURIComponent(rootLeagueId)}${timeframeParam}${managerParam}${stageParam}&category=${nextCategory}`;
   };
-  const groupNames = category === 'seasons'
-    ? ['Best Seasons', 'Lowlights', 'Luck & Schedule']
-    : category === 'matchups'
-      ? ['Scoring, Margins & Drama']
-      : category === 'streaks'
-        ? ['Weekly Streaks', 'Droughts', 'Season Streaks', 'Milestone Wall']
-        : ['Winning', 'Scoring', 'Playoffs', 'Hardware', 'Luck & Schedule'];
-  const categoryLabel = category === 'seasons'
-    ? 'season'
-    : category === 'matchups'
-      ? 'matchup'
-      : category === 'streaks'
-        ? 'streak and milestone'
-        : 'career';
+  const categoryConfig = {
+    career: { label: 'career', groups: ['Winning', 'Scoring', 'Playoffs', 'Hardware', 'Luck & Schedule'] },
+    seasons: { label: 'season', groups: ['Best Seasons', 'Lowlights', 'Luck & Schedule'] },
+    matchups: { label: 'matchup', groups: ['Scoring, Margins & Drama'] },
+    streaks: { label: 'streak and milestone', groups: ['Weekly Streaks', 'Droughts', 'Season Streaks', 'Milestone Wall'] },
+    players: { label: 'player', groups: ['Player Performances', 'Position Crowns', 'Lineup Management', 'Team Raw Stats · Careers', 'Team Raw Stats · Seasons', 'Team Raw Stats · Weeks', 'Player Raw Stats · Careers', 'Player Raw Stats · Seasons', 'Player Raw Stats · Weeks'] },
+  } satisfies Record<typeof category, { label: string; groups: string[] }>;
+  const { label: categoryLabel, groups: groupNames } = categoryConfig[category];
 
   return (
     <main className="flex-1 flex flex-col items-center px-4 py-10 sm:py-14">
@@ -163,6 +181,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
             { id: 'career' as const, label: 'Career', count: 25 },
             { id: 'seasons' as const, label: 'Seasons', count: 17 },
             { id: 'matchups' as const, label: 'Matchups', count: 9 },
+            { id: 'players' as const, label: 'Players & Lineups', count: 78 },
             { id: 'streaks' as const, label: 'Streaks & Milestones', count: 16 },
           ].map((item) => (
             <Link
@@ -196,13 +215,22 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
               {managers.map((manager) => <option key={manager.id} value={manager.id}>{manager.name}</option>)}
             </select>
           </label>
-          {category === 'career' || category === 'matchups' ? (
+          {category === 'career' || category === 'matchups' || category === 'players' ? (
             <label className="block">
               <span className="mb-2 block text-[11px] font-bold uppercase tracking-[0.18em] text-gray-500">Stage</span>
               <select name="stage" defaultValue={stage} className="w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2.5 text-sm font-medium text-gray-100 outline-none focus:border-green-500">
                 <option value="all">All stages</option>
                 <option value="regular">Regular season</option>
                 <option value="playoffs">Playoffs</option>
+              </select>
+            </label>
+          ) : null}
+          {category === 'players' ? (
+            <label className="block">
+              <span className="mb-2 block text-[11px] font-bold uppercase tracking-[0.18em] text-gray-500">Position</span>
+              <select name="position" defaultValue={position} className="w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2.5 text-sm font-medium text-gray-100 outline-none focus:border-green-500">
+                <option value="all">All positions</option>
+                {positions.map((item) => <option key={item} value={item}>{item}</option>)}
               </select>
             </label>
           ) : null}

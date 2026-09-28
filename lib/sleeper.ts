@@ -109,12 +109,14 @@ export interface League {
     playoff_week_start?: number;
     playoff_teams?: number;
   };
+  roster_positions?: string[];
 }
 
 export interface LeagueYearEntry {
   season: string;
   leagueId: string;
   playoffWeekStart?: number;
+  rosterPositions?: string[];
 }
 
 export async function getLeagueChain(
@@ -132,6 +134,7 @@ export async function getLeagueChain(
       season: league.season,
       leagueId: currentId,
       playoffWeekStart: league.settings?.playoff_week_start,
+      rosterPositions: league.roster_positions,
     });
     currentId = league.previous_league_id;
   }
