@@ -18,6 +18,7 @@ export interface PlayerRecordRow {
 
 export type PlayerRecordSubject =
   | { kind: 'player'; playerId: string; label: string; position: string | null }
+  | { kind: 'team'; label: string; position: string | null }
   | { kind: 'manager'; label: string; position?: string };
 
 export interface PlayerRecord {
@@ -37,7 +38,7 @@ export interface PlayerRecordBookData {
   seasons: string[];
 }
 
-interface PlayerObservation {
+export interface PlayerObservation {
   playerId: string;
   rosterId: number;
   playerName: string;
@@ -113,12 +114,12 @@ function rawStatDefinitions(): RecordDefinition[] {
   const rows: RecordDefinition[] = [];
   RAW_STATS.forEach((stat, index) => {
     const number = FIRST_RAW_STAT_RECORD_NUMBER + index * 6;
-    rows.push({ number, group: 'Team Raw Stats · Careers', title: `Career ${stat.label}`, description: 'Raw NFL production from submitted starters, summed across the selected league history.', format: 'count', direction: 'high' });
-    rows.push({ number: number + 1, group: 'Team Raw Stats · Seasons', title: `Most ${stat.label} in a Season`, description: 'Raw NFL production from submitted starters in one league season.', format: 'count', direction: 'high' });
-    rows.push({ number: number + 2, group: 'Team Raw Stats · Weeks', title: `Most ${stat.label} in a Week`, description: 'Raw NFL production from submitted starters in one league week.', format: 'count', direction: 'high' });
-    rows.push({ number: number + 3, group: 'Player Raw Stats · Careers', title: `Player Career ${stat.label}`, description: 'NFL production in games from weeks when the player appeared in this league’s roster archive.', format: 'count', direction: 'high' });
-    rows.push({ number: number + 4, group: 'Player Raw Stats · Seasons', title: `Player Season ${stat.label}`, description: 'NFL production in games from weeks when the player appeared in this league’s roster archive.', format: 'count', direction: 'high' });
-    rows.push({ number: number + 5, group: 'Player Raw Stats · Weeks', title: `Player Game ${stat.label}`, description: 'NFL production in the week when the player appeared in this league’s roster archive.', format: 'count', direction: 'high' });
+    rows.push({ number, group: 'Team Raw Stats', title: `Career ${stat.label}`, description: 'Raw NFL production from submitted starters, summed across the selected league history.', format: 'count', direction: 'high' });
+    rows.push({ number: number + 1, group: 'Team Raw Stats', title: `Most ${stat.label} in a Season`, description: 'Raw NFL production from submitted starters in one league season.', format: 'count', direction: 'high' });
+    rows.push({ number: number + 2, group: 'Team Raw Stats', title: `Most ${stat.label} in a Week`, description: 'Raw NFL production from submitted starters in one league week.', format: 'count', direction: 'high' });
+    rows.push({ number: number + 3, group: 'Player Raw Stats', title: `Player Career ${stat.label}`, description: 'NFL production in games from weeks when the player appeared in this league’s roster archive.', format: 'count', direction: 'high' });
+    rows.push({ number: number + 4, group: 'Player Raw Stats', title: `Player Season ${stat.label}`, description: 'NFL production in games from weeks when the player appeared in this league’s roster archive.', format: 'count', direction: 'high' });
+    rows.push({ number: number + 5, group: 'Player Raw Stats', title: `Player Game ${stat.label}`, description: 'NFL production in the week when the player appeared in this league’s roster archive.', format: 'count', direction: 'high' });
   });
   return rows;
 }
@@ -185,18 +186,23 @@ function matchupGroups(matchups: Matchup[]): [Matchup, Matchup][] {
   return [...groups.values()].filter((group): group is [Matchup, Matchup] => group.length === 2);
 }
 
-function rowsForStage(season: SeasonData, week: number, stage: PlayerRecordStage): Matchup[] {
+function rowsForStage(season: SeasonData, week: number, stage: PlayerRecordStage, includeConsolation = false): Matchup[] {
   const playoffWeekStart = season.entry.playoffWeekStart ?? 15;
   const currentStage: MatchupStage = week < playoffWeekStart ? 'regular' : 'playoffs';
   if (stage !== 'all' && currentStage !== stage) return [];
-  const bracketPairs = currentStage === 'playoffs' ? bracketRosterPairs(season) : null;
+  const bracketPairs = currentStage === 'playoffs' && !includeConsolation ? bracketRosterPairs(season) : null;
   return matchupGroups(season.weeklyMatchups[week - 1] ?? []).flatMap(([first, second]) => {
     if (bracketPairs && !bracketPairs.has(pairKey(first.roster_id, second.roster_id))) return [];
     return [first, second];
   });
 }
 
-function observationsFor(seasons: SeasonData[], players: Record<string, SleeperPlayer>, stage: PlayerRecordStage): PlayerObservation[] {
+function observationsFor(
+  seasons: SeasonData[],
+  players: Record<string, SleeperPlayer>,
+  stage: PlayerRecordStage,
+  includeConsolation = false,
+): PlayerObservation[] {
   const observations: PlayerObservation[] = [];
   for (const season of seasons) {
     const ownersByRoster = new Map(season.rosters.map((roster) => [roster.roster_id, ownerIds(roster)]));
@@ -204,7 +210,7 @@ function observationsFor(seasons: SeasonData[], players: Record<string, SleeperP
     for (let week = 1; week <= season.weeklyMatchups.length; week += 1) {
       const playoffWeekStart = season.entry.playoffWeekStart ?? 15;
       const gameStage: MatchupStage = week < playoffWeekStart ? 'regular' : 'playoffs';
-      for (const team of rowsForStage(season, week, stage)) {
+      for (const team of rowsForStage(season, week, stage, includeConsolation)) {
         const managerIds = ownersByRoster.get(team.roster_id) ?? [];
         if (managerIds.length === 0) continue;
         const manager = managerName(managerIds, names);
@@ -232,6 +238,18 @@ function observationsFor(seasons: SeasonData[], players: Record<string, SleeperP
     }
   }
   return observations;
+}
+
+export function getPlayerObservations({
+  seasons,
+  players,
+  includeConsolation = false,
+}: {
+  seasons: SeasonData[];
+  players: Record<string, SleeperPlayer>;
+  includeConsolation?: boolean;
+}): PlayerObservation[] {
+  return observationsFor(seasons, players, 'all', includeConsolation);
 }
 
 function uniquePlayerWeeks(observations: PlayerObservation[]): PlayerObservation[] {
@@ -625,7 +643,7 @@ interface TeamRawStatWeek {
   season: string;
   week: number;
   stage: MatchupStage;
-  values: RawStatValues;
+  valuesByPosition: Map<string | null, RawStatValues>;
 }
 
 interface PlayerRawStatWeek {
@@ -652,6 +670,37 @@ function totalRawStat(weeks: { values: RawStatValues }[], key: RawStatKey): numb
   return weeks.reduce((sum, item) => sum + rawStatValue(item.values, key), 0);
 }
 
+function totalTeamRawStat(weeks: TeamRawStatWeek[], key: RawStatKey, position: string | null): number {
+  return weeks.reduce((sum, item) => {
+    if (position !== null) return sum + rawStatValue(item.valuesByPosition.get(position) ?? {}, key);
+    return sum + [...item.valuesByPosition.values()].reduce((positionTotal, values) => positionTotal + rawStatValue(values, key), 0);
+  }, 0);
+}
+
+function teamRow({
+  key,
+  managerIds,
+  managerName,
+  context,
+  value,
+  position,
+}: {
+  key: string;
+  managerIds: string[];
+  managerName: string;
+  context: string;
+  value: number;
+  position: string | null;
+}): PlayerRecordRow {
+  return {
+    key,
+    managerIds,
+    subject: { kind: 'team', label: managerName, position },
+    context,
+    value,
+  };
+}
+
 function teamRawStatRows(weeks: TeamRawStatWeek[], stat: typeof RAW_STATS[number], period: 'career' | 'season' | 'week'): PlayerRecordRow[] {
   const groups = new Map<string, TeamRawStatWeek[]>();
   for (const item of weeks) {
@@ -668,20 +717,25 @@ function teamRawStatRows(weeks: TeamRawStatWeek[], stat: typeof RAW_STATS[number
   return [...groups.entries()].flatMap(([groupKey, group]) => {
     const first = group[0];
     if (!first) return [];
-    const value = totalRawStat(group, stat.key);
-    if (value === 0) return [];
+    const positions = [...new Set(group.flatMap((item) => [...item.valuesByPosition.keys()].filter((position): position is string => position !== null)))].sort();
     const context = period === 'career'
       ? `${new Set(group.map((item) => item.season)).size} seasons · ${group.length} lineup weeks`
       : period === 'season'
         ? `${first.season} · ${group.length} lineup weeks`
         : `${first.season} · Week ${first.week} · ${first.stage === 'regular' ? 'Regular season' : 'Playoffs'}`;
-    return [row({
-      key: `team-raw:${stat.key}:${period}:${groupKey}`,
-      managerIds: first.managerIds,
-      managerName: first.managerName,
-      context,
-      value,
-    })];
+    const rows = [null, ...positions].flatMap((position) => {
+      const value = totalTeamRawStat(group, stat.key, position);
+      if (value === 0) return [];
+      return [teamRow({
+        key: `team-raw:${stat.key}:${period}:${groupKey}:${position ?? 'all'}`,
+        managerIds: first.managerIds,
+        managerName: first.managerName,
+        context: position ? `${context} · ${position}` : context,
+        value,
+        position,
+      })];
+    });
+    return rows;
   });
 }
 
@@ -748,7 +802,7 @@ function rawStatRecords({ seasons, players, rawStats, stage }: {
       for (const team of rowsForStage(season, week, stage)) {
         const managerIds = ownersByRoster.get(team.roster_id) ?? [];
         if (managerIds.length === 0) continue;
-        const teamValues: RawStatValues = {};
+        const valuesByPosition = new Map<string | null, RawStatValues>();
         const starterIds = new Set(team.starters ?? []);
         let completeStarterStats = starterIds.size > 0;
         for (const playerId of starterIds) {
@@ -757,7 +811,10 @@ function rawStatRecords({ seasons, players, rawStats, stage }: {
             completeStarterStats = false;
             continue;
           }
-          addRawStatValues(teamValues, values);
+          const position = players[playerId]?.position?.toUpperCase() ?? null;
+          const positionValues = valuesByPosition.get(position) ?? {};
+          addRawStatValues(positionValues, values);
+          valuesByPosition.set(position, positionValues);
         }
         if (completeStarterStats) {
           teamWeeks.push({
@@ -767,7 +824,7 @@ function rawStatRecords({ seasons, players, rawStats, stage }: {
             season: season.entry.season,
             week,
             stage: currentStage,
-            values: teamValues,
+            valuesByPosition,
           });
         }
 
@@ -867,11 +924,16 @@ export async function getPlayerRecords(leagueChain: LeagueYearEntry[], timeframe
 export function filterPlayerRecords({ records, managerId, position }: { records: PlayerRecord[]; managerId: string; position: string }): PlayerRecord[] {
   return records.map((record) => ({
     ...record,
-    rows: record.rows.filter((item) =>
-      (managerId === 'everyone' || item.managerIds.includes(managerId))
-      && (position === 'all'
-        || item.subject.kind === 'manager' && (!item.subject.position || item.subject.position === position)
-        || item.subject.kind === 'player' && item.subject.position === position),
-    ),
+    rows: record.rows.filter((item) => {
+      if (managerId !== 'everyone' && !item.managerIds.includes(managerId)) return false;
+      if (position === 'all') return item.subject.kind !== 'team' || item.subject.position === null;
+      switch (item.subject.kind) {
+        case 'manager': return !item.subject.position || item.subject.position === position;
+        case 'player':
+        case 'team': return item.subject.position === position;
+      }
+    }).sort((first, second) => (record.direction === 'high' ? second.value - first.value : first.value - second.value)
+      || first.subject.label.localeCompare(second.subject.label)
+      || first.key.localeCompare(second.key)),
   }));
 }
