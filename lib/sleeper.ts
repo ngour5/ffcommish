@@ -340,6 +340,7 @@ export interface BracketGame {
 export interface SleeperPlayer {
   player_id: string;
   full_name: string | null;
+  gsis_id?: string | null;
   position: string | null;
   team: string | null;
   injury_status: string | null;
