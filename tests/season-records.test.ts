@@ -51,11 +51,17 @@ test('calculates the 17 season records from completed regular-season scores', ()
   );
   assert.equal(findRecord(records, 'Best Season Win Percentage').rows[0].managerName, 'Manager C & Co-owner C');
   assert.equal(findRecord(records, 'Best Season Win Percentage').rows[0].value, 5 / 6);
-  assert.equal(findRecord(records, 'Most Consistent Season').rows[0].managerName, 'Manager C & Co-owner C');
+  assert.equal(findRecord(records, 'Best Point Differential').rows[0].managerName, 'Manager A');
+  assert.equal(findRecord(records, 'Best Point Differential').rows[0].value, 30);
+  assert.equal(findRecord(records, 'Most Consistent Season').rows[0].managerName, 'Manager A');
+  assert.equal(findRecord(records, 'Most Consistent Season').rows[0].value, 1);
+  assert.equal(findRecord(records, 'Most Consistent Season').format, 'percentage');
   assert.equal(findRecord(records, 'Most Blowout Losses').rows[0].managerName, 'Manager B');
   assert.equal(findRecord(records, 'Most Blowout Losses').rows[0].value, 1);
   assert.equal(findRecord(records, 'Toughest Schedule').rows[0].managerName, 'Manager B');
+  assert.ok(Math.abs(findRecord(records, 'Toughest Schedule').rows[0].value - (150 / 117.5 * 100)) < 1e-9);
   assert.equal(findRecord(records, 'Easiest Schedule').rows[0].managerName, 'Manager C & Co-owner C');
+  assert.ok(Math.abs(findRecord(records, 'Easiest Schedule').rows[0].value - (280 / 3 / 117.5 * 100)) < 1e-9);
   assert.equal(findRecord(records, 'Luckiest Season').rows[0].managerName, 'Manager C & Co-owner C');
   assert.equal(findRecord(records, 'Unluckiest Season').rows[0].managerName, 'Manager B');
   assert.ok(findRecord(records, 'Most Wins in a Season').rows[0].managerIds.includes('manager-a'));
