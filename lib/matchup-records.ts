@@ -1,8 +1,7 @@
 import type { LeagueYearEntry, Matchup } from './sleeper';
-import { loadSeasonHistory, ownerIds, type SeasonData } from './season-data';
+import { loadSeasonHistory, matchupStageFor, ownerIds, type MatchupStage, type MatchupStageFilter, type SeasonData } from './season-data';
 import type { RecordBookTimeframe } from './season-records';
 
-export type MatchupStage = 'regular' | 'playoffs';
 export type MatchupRecordFormat = 'points' | 'precise-points' | 'percentage';
 
 export interface MatchupRecordRow {
@@ -65,13 +64,17 @@ function gamesForSeason(season: SeasonData): GameResult[] {
     user.display_name || user.username || user.user_id,
   ]));
   const managerIdsByRoster = new Map(season.rosters.map((roster) => [roster.roster_id, ownerIds(roster)]));
-  const playoffWeekStart = season.entry.playoffWeekStart ?? 15;
   const games: GameResult[] = [];
 
   for (const [weekIndex, matchups] of season.weeklyMatchups.entries()) {
     const week = weekIndex + 1;
-    const stage: MatchupStage = week < playoffWeekStart ? 'regular' : 'playoffs';
     for (const [first, second] of matchupGroups(matchups)) {
+      const stage = matchupStageFor({
+        season,
+        week,
+        firstRosterId: first.roster_id,
+        secondRosterId: second.roster_id,
+      });
       const firstManagerIds = managerIdsByRoster.get(first.roster_id) ?? [];
       const secondManagerIds = managerIdsByRoster.get(second.roster_id) ?? [];
       games.push({
@@ -98,7 +101,16 @@ function gamesForSeason(season: SeasonData): GameResult[] {
 }
 
 function formatStage(stage: MatchupStage): string {
-  return stage === 'regular' ? 'Regular season' : 'Playoffs';
+  switch (stage) {
+    case 'regular': return 'Regular season';
+    case 'playoffs': return 'Playoffs';
+    case 'championship': return 'Championship';
+    case 'consolation': return 'Consolation';
+    default: {
+      const exhaustive: never = stage;
+      return exhaustive;
+    }
+  }
 }
 
 function teamContext(game: GameResult, team: TeamResult, opponent: TeamResult): string {
@@ -202,7 +214,7 @@ export async function getMatchupRecords(
   timeframe: RecordBookTimeframe,
 ): Promise<MatchupRecordBookData> {
   const selectedChain = timeframe === 'all' ? leagueChain : leagueChain.slice(-Number(timeframe.slice(4)));
-  const seasons = await loadSeasonHistory(selectedChain);
+  const seasons = await loadSeasonHistory(selectedChain, { includeLosersBracket: true });
   const managers = new Map<string, string>();
 
   for (const season of seasons) {
@@ -229,7 +241,7 @@ export function filterMatchupRecords({
 }: {
   records: MatchupRecord[];
   managerId: string;
-  stage: 'all' | MatchupStage;
+  stage: MatchupStageFilter;
 }): MatchupRecord[] {
   return records.map((record) => ({
     ...record,

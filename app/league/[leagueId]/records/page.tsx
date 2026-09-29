@@ -48,7 +48,12 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
   const timeframe = timeframeValue === 'last3' || timeframeValue === 'last5' ? timeframeValue : 'all';
   const managerId = queryValue(query.manager) ?? 'everyone';
   const stageValue = queryValue(query.stage);
-  const stage = stageValue === 'regular' || stageValue === 'playoffs' ? stageValue : 'all';
+  const stage = stageValue === 'regular' || stageValue === 'playoffs'
+    ? stageValue
+    : category === 'matchups' && (stageValue === 'championship' || stageValue === 'consolation')
+      ? stageValue
+      : 'all';
+  const careerStage = stage === 'regular' || stage === 'playoffs' ? stage : 'all';
   const chain = await getLeagueChain(rootLeagueId);
   let managers: { id: string; name: string }[];
   let seasons: string[];
@@ -99,7 +104,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
     const data = await getCareerRecords(chain, timeframe);
     managers = data.managers;
     seasons = data.seasons;
-    visibleRecords = filterCareerRecords({ records: data.records, managerId, stage }).map((record) => ({
+    visibleRecords = filterCareerRecords({ records: data.records, managerId, stage: careerStage }).map((record) => ({
       id: record.id,
       group: record.category,
       title: record.title,
@@ -203,6 +208,12 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
                 <option value="all">All stages</option>
                 <option value="regular">Regular season</option>
                 <option value="playoffs">Playoffs</option>
+                {category === 'matchups' ? (
+                  <>
+                    <option value="championship">Championship</option>
+                    <option value="consolation">Consolation</option>
+                  </>
+                ) : null}
               </select>
             </label>
           ) : null}

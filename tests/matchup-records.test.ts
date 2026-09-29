@@ -31,6 +31,7 @@ function makeSeason(): SeasonData {
       [makeMatchup(1, 1, 200), makeMatchup(2, 1, 80), makeMatchup(3, 2, 60.12), makeMatchup(4, 2, 60.10)],
     ],
     winnersBracket: [{ r: 1, m: 1, t1: 1, t2: 2, w: 1, l: 2, p: 1 }],
+    losersBracket: [],
   };
 }
 
@@ -69,11 +70,47 @@ test('filters by manager and postseason stage while keeping game context', () =>
   assert.equal(findRecord(filtered, 'Highest Team Score').rows.length, 1);
   assert.equal(findRecord(filtered, 'Highest Combined Score').rows.length, 1);
 
-  const playoffRecords = filterMatchupRecords({ records, managerId: 'manager-a', stage: 'playoffs' });
-  const highestScore = findRecord(playoffRecords, 'Highest Team Score').rows[0];
+  const championshipRecords = filterMatchupRecords({ records, managerId: 'manager-a', stage: 'championship' });
+  const highestScore = findRecord(championshipRecords, 'Highest Team Score').rows[0];
   assert.equal(highestScore.value, 200);
-  assert.match(highestScore.context, /2023 · Week 3 · Playoffs · 200\.0 vs Manager B \(80\.0\)/);
+  assert.match(highestScore.context, /2023 · Week 3 · Championship · 200\.0 vs Manager B \(80\.0\)/);
 
   const managerDRegular = filterMatchupRecords({ records, managerId: 'manager-d', stage: 'regular' });
   assert.ok(findRecord(managerDRegular, 'Highest Combined Score').rows.some((row) => row.managerIds.includes('manager-d')));
+});
+
+test('separates championship, other playoff, and consolation games by bracket participants', () => {
+  const season = makeSeason();
+  season.rosters.push(
+    { roster_id: 5, owner_id: 'manager-e', co_owners: [], settings: { wins: 0, losses: 0, ties: 0, fpts: 0, fpts_decimal: 0 } },
+    { roster_id: 6, owner_id: 'manager-f', co_owners: [], settings: { wins: 0, losses: 0, ties: 0, fpts: 0, fpts_decimal: 0 } },
+  );
+  season.users.push(
+    { user_id: 'manager-e', username: 'e', display_name: 'Manager E', avatar: null, is_owner: false },
+    { user_id: 'manager-f', username: 'f', display_name: 'Manager F', avatar: null, is_owner: false },
+  );
+  season.weeklyMatchups[2] = [
+    makeMatchup(1, 1, 200), makeMatchup(2, 1, 80),
+    makeMatchup(3, 2, 100), makeMatchup(4, 2, 90),
+    makeMatchup(5, 3, 60), makeMatchup(6, 3, 50),
+  ];
+  season.winnersBracket = [
+    { r: 1, m: 1, t1: 1, t2: 2, w: 1, l: 2, p: 1 },
+    { r: 1, m: 2, t1: 3, t2: 4, w: 3, l: 4, p: 3 },
+  ];
+  season.losersBracket = [{ r: 1, m: 1, t1: 5, t2: 6, w: 5, l: 6, p: 5 }];
+
+  const records = calculateMatchupRecords([season]);
+  const championship = filterMatchupRecords({ records, managerId: 'everyone', stage: 'championship' });
+  const playoffs = filterMatchupRecords({ records, managerId: 'everyone', stage: 'playoffs' });
+  const consolation = filterMatchupRecords({ records, managerId: 'everyone', stage: 'consolation' });
+
+  const championshipLeader = findRecord(championship, 'Highest Team Score').rows[0];
+  assert.equal(championshipLeader.value, 200);
+  assert.equal(championshipLeader.stage, 'championship');
+  assert.match(championshipLeader.context, /Week 3 · Championship/);
+  assert.equal(findRecord(playoffs, 'Highest Team Score').rows[0].value, 100);
+  assert.equal(findRecord(playoffs, 'Highest Team Score').rows[0].stage, 'playoffs');
+  assert.equal(findRecord(consolation, 'Highest Team Score').rows[0].value, 60);
+  assert.equal(findRecord(consolation, 'Highest Team Score').rows[0].stage, 'consolation');
 });
