@@ -45,6 +45,7 @@ function season(seasonYear: string, weeks: SeasonData['weeklyMatchups'], complet
     })),
     weeklyMatchups: weeks,
     winnersBracket: [],
+    losersBracket: [],
   };
 }
 
@@ -327,6 +328,7 @@ test('excludes playoff consolation games from transaction values', () => {
   ]);
   playoffSeason.entry.playoffWeekStart = 2;
   playoffSeason.winnersBracket = [{ r: 1, m: 1, t1: 1, t2: 2, w: 1, l: 2 }];
+  playoffSeason.losersBracket = [{ r: 1, m: 1, t1: 3, t2: 4, w: 3, l: 4 }];
 
   const records = calculateFrontOfficeRecords({
     seasons: [playoffSeason],

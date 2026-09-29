@@ -212,6 +212,10 @@ export function getLeagueWinnersBracket(leagueId: string, options?: { revalidate
   return sleeperFetch<BracketMatch[]>(`/league/${leagueId}/winners_bracket`, options);
 }
 
+export function getLeagueLosersBracket(leagueId: string, options?: { revalidate?: number }) {
+  return sleeperFetch<BracketGame[]>(`/league/${leagueId}/losers_bracket`, options);
+}
+
 export function getNFLState() {
   return sleeperFetch<NFLState>(`/state/nfl`);
 }

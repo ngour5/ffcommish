@@ -1,4 +1,4 @@
-import type { MatchupStage } from './matchup-records';
+import type { MatchupStage } from './season-data';
 import type { RecordBookTimeframe } from './season-records';
 
 export type RecordBookCategory = 'career' | 'seasons' | 'matchups' | 'streaks' | 'players' | 'front-office';

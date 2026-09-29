@@ -901,7 +901,7 @@ export async function getFrontOfficeRecords(
   timeframe: RecordBookTimeframe,
 ): Promise<FrontOfficeRecordBookData> {
   const chain = selectedChain(leagueChain, timeframe);
-  const [seasons, players] = await Promise.all([loadSeasonHistory(chain), getPlayers()]);
+  const [seasons, players] = await Promise.all([loadSeasonHistory(chain, { includeLosersBracket: true }), getPlayers()]);
   const sources = await Promise.all(seasons.map((season, index) => loadFrontOfficeSeason({
     season,
     entry: chain[index],
