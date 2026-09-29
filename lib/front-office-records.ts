@@ -10,7 +10,6 @@ import {
   type SleeperPlayer,
   type SleeperTransaction,
 } from './sleeper';
-import { getPlayerObservations, type PlayerObservation } from './player-records';
 import { loadSeasonHistory, ownerIds, type SeasonData } from './season-data';
 import type { RecordBookTimeframe } from './season-records';
 
@@ -579,24 +578,29 @@ function addWaiverRows({
 
 function draftPickValues({
   drafts,
-  observations,
   lookupBySeason,
   players,
 }: {
   drafts: FrontOfficeDraftData[];
-  observations: PlayerObservation[];
   lookupBySeason: Map<string, SeasonManagerData>;
   players: Record<string, SleeperPlayer>;
 }): DraftPickValue[] {
   const pointsByPlayerWeek = new Map<string, { season: string; playerId: string; points: number }>();
-  for (const observation of observations) {
-    const key = `${observation.season}:${observation.week}:${observation.playerId}`;
-    const current = pointsByPlayerWeek.get(key);
-    pointsByPlayerWeek.set(key, {
-      season: observation.season,
-      playerId: observation.playerId,
-      points: Math.max(current?.points ?? Number.NEGATIVE_INFINITY, observation.points),
-    });
+  for (const { season } of lookupBySeason.values()) {
+    for (const [weekIndex, matchups] of season.weeklyMatchups.entries()) {
+      for (const matchup of matchups) {
+        for (const [playerId, points] of Object.entries(matchup.players_points ?? {})) {
+          if (!Number.isFinite(points)) continue;
+          const key = `${season.entry.season}:${weekIndex + 1}:${playerId}`;
+          const current = pointsByPlayerWeek.get(key);
+          pointsByPlayerWeek.set(key, {
+            season: season.entry.season,
+            playerId,
+            points: Math.max(current?.points ?? Number.NEGATIVE_INFINITY, points),
+          });
+        }
+      }
+    }
   }
   const pointsByPlayerSeason = new Map<string, number>();
   for (const { season, playerId, points } of pointsByPlayerWeek.values()) {
@@ -613,8 +617,7 @@ function draftPickValues({
     for (const pick of draftData.picks) {
       if (!pick.player_id) continue;
       const pointsKey = `${season.entry.season}:${pick.player_id}`;
-      const points = pointsByPlayerSeason.get(pointsKey);
-      if (points === undefined) continue;
+      const points = pointsByPlayerSeason.get(pointsKey) ?? 0;
       const rosterId = pick.roster_id ?? season.rosters.find((roster) => pick.picked_by !== null && ownerIds(roster).includes(pick.picked_by))?.roster_id ?? null;
       const managerIds = rosterId === null ? [] : lookup.ownersByRoster.get(rosterId) ?? [];
       if (managerIds.length === 0) continue;
@@ -770,11 +773,9 @@ function draftPickContext(pick: DraftPickValue): string {
 
 export function calculateFrontOfficeRecords(input: FrontOfficeInputs): FrontOfficeRecord[] {
   const rowsById = emptyRows();
-  const observations = getPlayerObservations({ seasons: input.seasons, players: input.players, includeConsolation: true });
   const lookupBySeason = managerData(input.seasons);
   const draftValues = draftPickValues({
     drafts: input.drafts,
-    observations,
     lookupBySeason,
     players: input.players,
   });
