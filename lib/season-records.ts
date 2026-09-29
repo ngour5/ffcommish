@@ -175,9 +175,7 @@ function seasonStats(season: SeasonData): SeasonTeamStats[] {
     for (const [first, second] of matchupGroups(weeklyRows)) {
       const firstTeam = teams.get(first.roster_id);
       const secondTeam = teams.get(second.roster_id);
-      const firstAllPlay = allPlay.get(first.roster_id);
-      const secondAllPlay = allPlay.get(second.roster_id);
-      if (!firstTeam || !secondTeam || !firstAllPlay || !secondAllPlay) continue;
+      if (!firstTeam || !secondTeam) continue;
 
       firstTeam.opponentPoints += second.points;
       secondTeam.opponentPoints += first.points;
@@ -199,18 +197,12 @@ function seasonStats(season: SeasonData): SeasonTeamStats[] {
         secondTeam.ties += 1;
       }
 
-      const comparisonCount = weeklyRows.length - 1;
-      if (comparisonCount > 0) {
-        const firstExpectedWins = (firstAllPlay.wins + firstAllPlay.ties / 2) / comparisonCount;
-        const secondExpectedWins = (secondAllPlay.wins + secondAllPlay.ties / 2) / comparisonCount;
-        firstTeam.scheduleLuck += (first.points > second.points ? 1 : first.points === second.points ? 0.5 : 0) - firstExpectedWins;
-        secondTeam.scheduleLuck += (second.points > first.points ? 1 : second.points === first.points ? 0.5 : 0) - secondExpectedWins;
-      }
     }
   }
 
   const leagueAveragePoints = leagueScoreCount > 0 ? leaguePointTotal / leagueScoreCount : 0;
   for (const team of teams.values()) {
+    team.scheduleLuck = team.wins + team.ties / 2 - team.medianWins - team.medianTies / 2;
     if (team.opponentGames > 0 && leagueAveragePoints > 0) {
       team.scheduleIndex = (team.opponentPoints / team.opponentGames / leagueAveragePoints) * 100;
     }

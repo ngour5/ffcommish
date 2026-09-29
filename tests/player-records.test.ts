@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { SeasonData } from '../lib/season-data';
-import { calculatePlayerRecords, filterPlayerRecords, type PlayerRawStatObservation } from '../lib/player-records';
+import { calculatePlayerRecords, filterPlayerRecords, getPlayerObservations, type PlayerRawStatObservation } from '../lib/player-records';
 import type { SleeperPlayer } from '../lib/sleeper';
 
 function playerMatchup(rosterId: number, matchupId: number, players: string[], starters: string[], playersPoints: Record<string, number>) {
@@ -96,6 +96,10 @@ test('filters player records by manager and position and excludes consolation-pl
   const bestGame = record(playoffRecords, 'Best Player Game').rows[0];
   assert.equal(bestGame.subject.label, 'Runner One');
   assert.equal(bestGame.value, 25);
+  const winnerBracketObservations = getPlayerObservations({ seasons: [season], players });
+  const allPlayoffObservations = getPlayerObservations({ seasons: [season], players, includeConsolation: true });
+  assert.equal(winnerBracketObservations.some((item) => item.playerId === 'wr' && item.week === 2), false);
+  assert.equal(allPlayoffObservations.some((item) => item.playerId === 'wr' && item.week === 2), true);
 
   const filtered = filterPlayerRecords({ records: playoffRecords, managerId: 'manager-a', position: 'RB' });
   assert.ok(record(filtered, 'Best Player Game').rows.every((row) => row.subject.kind === 'player' && row.subject.position === 'RB'));

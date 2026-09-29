@@ -166,7 +166,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
   const timeframeParam = timeframe === 'all' ? '' : `&timeframe=${timeframe}`;
   const managerParam = managerId === 'everyone' ? '' : `&manager=${encodeURIComponent(managerId)}`;
   const categoryHref = (nextCategory: typeof category) => {
-    const stageParam = (nextCategory === 'career' || nextCategory === 'matchups' || nextCategory === 'players') && stage !== 'all' ? `&stage=${stage}` : '';
+    const stageParam = stage !== 'all' ? `&stage=${stage}` : '';
     const positionParam = nextCategory === 'players' && position !== 'all' ? `&position=${encodeURIComponent(position)}` : '';
     return `/league/${leagueId}/records?rootLeagueId=${encodeURIComponent(rootLeagueId)}${timeframeParam}${managerParam}${stageParam}${positionParam}&category=${nextCategory}`;
   };
