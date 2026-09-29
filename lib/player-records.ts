@@ -767,16 +767,12 @@ function rawStatRecords({ seasons, players, rawStats, stage }: {
         if (managerIds.length === 0) continue;
         const teamValues: RawStatValues = {};
         const starterIds = new Set(team.starters ?? []);
-        let completeStarterStats = starterIds.size > 0;
         for (const playerId of starterIds) {
           const values = statsForWeek.get(playerId);
-          if (!values) {
-            completeStarterStats = false;
-            continue;
-          }
+          if (!values) continue;
           addRawStatValues(teamValues, values);
         }
-        if (completeStarterStats) {
+        if (starterIds.size > 0) {
           teamWeeks.push({
             managerIds,
             managerName: managerName(managerIds, names),
