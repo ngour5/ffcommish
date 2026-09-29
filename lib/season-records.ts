@@ -44,12 +44,14 @@ interface SeasonTeamStats {
   medianTies: number;
   medianGames: number;
   highScoreWeeks: number;
-  weeklyPoints: number[];
+  sampledWeeks: number;
+  topHalfWeeks: number;
   opponentPoints: number;
   opponentGames: number;
   pointDifferential: number;
   blowoutLosses: number;
   scheduleLuck: number;
+  scheduleIndex: number | null;
 }
 
 type Metric = Pick<SeasonRecord, 'id' | 'group' | 'title' | 'description' | 'format'> & {
@@ -75,12 +77,14 @@ function emptyTeam(rosterId: number, season: string, managerIds: string[]): Seas
     medianTies: 0,
     medianGames: 0,
     highScoreWeeks: 0,
-    weeklyPoints: [],
+    sampledWeeks: 0,
+    topHalfWeeks: 0,
     opponentPoints: 0,
     opponentGames: 0,
     pointDifferential: 0,
     blowoutLosses: 0,
     scheduleLuck: 0,
+    scheduleIndex: null,
   };
 }
 
@@ -107,6 +111,8 @@ function seasonStats(season: SeasonData): SeasonTeamStats[] {
   const managerIdsByRoster = new Map(season.rosters.map((roster) => [roster.roster_id, ownerIds(roster)]));
   const teams = new Map<number, SeasonTeamStats>();
   const playoffWeekStart = season.entry.playoffWeekStart ?? 15;
+  let leaguePointTotal = 0;
+  let leagueScoreCount = 0;
 
   for (const [weekIndex, matchups] of season.weeklyMatchups.entries()) {
     if (weekIndex + 1 >= playoffWeekStart) continue;
@@ -116,6 +122,9 @@ function seasonStats(season: SeasonData): SeasonTeamStats[] {
     const scores = weeklyRows.map((row) => row.points);
     const weekMedian = median(scores);
     const topScore = Math.max(...scores);
+    const topHalfCutoff = Math.ceil(weeklyRows.length / 2);
+    leaguePointTotal += scores.reduce((total, score) => total + score, 0);
+    leagueScoreCount += scores.length;
     const allPlay = new Map<number, { wins: number; losses: number; ties: number }>();
     for (const row of weeklyRows) allPlay.set(row.roster_id, { wins: 0, losses: 0, ties: 0 });
 
@@ -147,7 +156,8 @@ function seasonStats(season: SeasonData): SeasonTeamStats[] {
       );
       const allPlayRecord = allPlay.get(row.roster_id);
       team.points += row.points;
-      team.weeklyPoints.push(row.points);
+      team.sampledWeeks += 1;
+      team.topHalfWeeks += Number(1 + scores.filter((score) => score > row.points).length <= topHalfCutoff);
       team.medianGames += 1;
       team.highScoreWeeks += Number(row.points === topScore);
       if (row.points > weekMedian) team.medianWins += 1;
@@ -199,38 +209,38 @@ function seasonStats(season: SeasonData): SeasonTeamStats[] {
     }
   }
 
-  return [...teams.values()].filter((team) => team.managerIds.length > 0);
-}
+  const leagueAveragePoints = leagueScoreCount > 0 ? leaguePointTotal / leagueScoreCount : 0;
+  for (const team of teams.values()) {
+    if (team.opponentGames > 0 && leagueAveragePoints > 0) {
+      team.scheduleIndex = (team.opponentPoints / team.opponentGames / leagueAveragePoints) * 100;
+    }
+  }
 
-function standardDeviation(values: number[]): number | null {
-  if (values.length < 2) return null;
-  const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
-  const variance = values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length;
-  return Math.sqrt(variance);
+  return [...teams.values()].filter((team) => team.managerIds.length > 0);
 }
 
 function metrics(): Metric[] {
   return [
-    { id: 'S01', group: 'Best Seasons', title: 'Most Wins in a Season', description: 'Most regular-season wins in one season.', format: 'count', direction: 'high', read: (team) => team.wins },
+    { id: 'S01', group: 'Best Seasons', title: 'Most Wins in a Season', description: 'The strongest regular-season records in league history.', format: 'count', direction: 'high', read: (team) => team.wins },
     { id: 'S02', group: 'Best Seasons', title: 'Best Season Win Percentage', description: 'Regular-season wins plus half of ties, divided by games played.', format: 'percentage', direction: 'high', read: (team) => {
       const games = team.wins + team.losses + team.ties;
       return games > 0 ? (team.wins + team.ties / 2) / games : null;
     } },
-    { id: 'S03', group: 'Best Seasons', title: 'Most Points in a Season', description: 'Most regular-season points scored in one season.', format: 'points', direction: 'high', read: (team) => team.points },
-    { id: 'S04', group: 'Best Seasons', title: 'Best Season vs the Median', description: 'Best regular-season win percentage against each week’s league median.', format: 'percentage', direction: 'high', read: (team) => team.medianGames > 0 ? (team.medianWins + team.medianTies / 2) / team.medianGames : null },
-    { id: 'S05', group: 'Best Seasons', title: 'Best All-Play Season', description: 'Best win percentage when each weekly score is compared with every other team.', format: 'percentage', direction: 'high', read: (team) => team.allPlayComparisons > 0 ? (team.allPlayWins + team.allPlayTies / 2) / team.allPlayComparisons : null },
+    { id: 'S03', group: 'Best Seasons', title: 'Most Points in a Season', description: 'Regular-season points in the league’s scoring system.', format: 'points', direction: 'high', read: (team) => team.points },
+    { id: 'S04', group: 'Best Seasons', title: 'Best Season vs the Median', description: 'Schedule-free weekly performance.', format: 'percentage', direction: 'high', read: (team) => team.medianGames > 0 ? (team.medianWins + team.medianTies / 2) / team.medianGames : null },
+    { id: 'S05', group: 'Best Seasons', title: 'Best All-Play Season', description: 'Every week played against the entire league.', format: 'percentage', direction: 'high', read: (team) => team.allPlayComparisons > 0 ? (team.allPlayWins + team.allPlayTies / 2) / team.allPlayComparisons : null },
     { id: 'S06', group: 'Best Seasons', title: 'Most All-Play Wins in a Season', description: 'Most weekly head-to-head comparisons won against the field.', format: 'count', direction: 'high', read: (team) => team.allPlayComparisons > 0 ? team.allPlayWins : null },
     { id: 'S07', group: 'Best Seasons', title: 'Most All-Play Losses in a Season', description: 'Most weekly head-to-head comparisons lost against the field.', format: 'count', direction: 'high', read: (team) => team.allPlayComparisons > 0 ? team.allPlayLosses : null },
-    { id: 'S08', group: 'Best Seasons', title: 'Best Point Differential', description: 'Most regular-season points scored above opponents’ points.', format: 'points', direction: 'high', read: (team) => team.pointDifferential },
-    { id: 'S09', group: 'Best Seasons', title: 'Most High-Score Weeks', description: 'Most weeks tied for or leading the league in regular-season scoring.', format: 'count', direction: 'high', read: (team) => team.highScoreWeeks },
-    { id: 'S10', group: 'Best Seasons', title: 'Most Consistent Season', description: 'Lowest standard deviation in regular-season weekly points.', format: 'points', direction: 'low', read: (team) => standardDeviation(team.weeklyPoints) },
-    { id: 'S11', group: 'Luck & Schedule', title: 'Luckiest Season', description: 'Most actual wins above expected wins from the weekly schedule draw.', format: 'wins', direction: 'high', read: (team) => team.scheduleLuck },
-    { id: 'S12', group: 'Luck & Schedule', title: 'Unluckiest Season', description: 'Most actual wins below expected wins from the weekly schedule draw.', format: 'wins', direction: 'low', read: (team) => team.scheduleLuck },
-    { id: 'S13', group: 'Luck & Schedule', title: 'Toughest Schedule', description: 'Highest average opponent score in regular-season matchups.', format: 'points', direction: 'high', read: (team) => team.opponentGames > 0 ? team.opponentPoints / team.opponentGames : null },
-    { id: 'S14', group: 'Luck & Schedule', title: 'Easiest Schedule', description: 'Lowest average opponent score in regular-season matchups.', format: 'points', direction: 'low', read: (team) => team.opponentGames > 0 ? team.opponentPoints / team.opponentGames : null },
-    { id: 'S15', group: 'Lowlights', title: 'Most Losses in a Season', description: 'Most regular-season losses in one season.', format: 'count', direction: 'high', read: (team) => team.losses },
-    { id: 'S16', group: 'Lowlights', title: 'Fewest Points in a Season', description: 'Fewest regular-season points scored in one season.', format: 'points', direction: 'low', read: (team) => team.points },
-    { id: 'S17', group: 'Lowlights', title: 'Most Blowout Losses', description: 'Most regular-season losses by 30 points or more.', format: 'count', direction: 'high', read: (team) => team.blowoutLosses },
+    { id: 'S08', group: 'Best Seasons', title: 'Best Point Differential', description: 'Average scoring margin across the regular season.', format: 'points', direction: 'high', read: (team) => team.opponentGames > 0 ? team.pointDifferential / team.opponentGames : null },
+    { id: 'S09', group: 'Best Seasons', title: 'Most High-Score Weeks', description: 'League-leading scoring weeks in one season.', format: 'count', direction: 'high', read: (team) => team.highScoreWeeks },
+    { id: 'S10', group: 'Best Seasons', title: 'Most Consistent Season', description: 'Highest share of sampled weeks in the league’s top half.', format: 'percentage', direction: 'high', read: (team) => team.sampledWeeks > 0 ? team.topHalfWeeks / team.sampledWeeks : null },
+    { id: 'S11', group: 'Luck & Schedule', title: 'Luckiest Season', description: 'The schedule added the most wins relative to weekly performance.', format: 'wins', direction: 'high', read: (team) => team.scheduleLuck },
+    { id: 'S12', group: 'Luck & Schedule', title: 'Unluckiest Season', description: 'The schedule cost the most wins relative to weekly performance.', format: 'wins', direction: 'low', read: (team) => team.scheduleLuck },
+    { id: 'S13', group: 'Luck & Schedule', title: 'Toughest Schedule', description: 'Opponent scoring indexed to that season’s league average.', format: 'points', direction: 'high', read: (team) => team.scheduleIndex },
+    { id: 'S14', group: 'Luck & Schedule', title: 'Easiest Schedule', description: 'The lowest opponent scoring relative to the league that season.', format: 'points', direction: 'low', read: (team) => team.scheduleIndex },
+    { id: 'S15', group: 'Lowlights', title: 'Most Losses in a Season', description: 'The roughest regular-season records.', format: 'count', direction: 'high', read: (team) => team.losses },
+    { id: 'S16', group: 'Lowlights', title: 'Fewest Points in a Season', description: 'Lowest full-season scoring totals.', format: 'points', direction: 'low', read: (team) => team.points },
+    { id: 'S17', group: 'Lowlights', title: 'Most Blowout Losses', description: 'Losses by 30 points or more in one season.', format: 'count', direction: 'high', read: (team) => team.blowoutLosses },
   ];
 }
 
