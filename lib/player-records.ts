@@ -151,6 +151,10 @@ function idFor(number: number): string {
   return `P${String(number).padStart(2, '0')}`;
 }
 
+function isEmptyStarterId(playerId: string): boolean {
+  return playerId === '0';
+}
+
 function cohortFor(managerIds: string[]): string {
   return [...managerIds].sort().join('|');
 }
@@ -221,8 +225,9 @@ function observationsFor(
         const managerIds = ownersByRoster.get(team.roster_id) ?? [];
         if (managerIds.length === 0) continue;
         const manager = managerName(managerIds, names);
-        const starterSet = new Set(team.starters ?? []);
-        for (const playerId of new Set([...(team.players ?? []), ...starterSet])) {
+        const starterSet = new Set((team.starters ?? []).filter((playerId) => !isEmptyStarterId(playerId)));
+        const rosteredPlayerIds = (team.players ?? []).filter((playerId) => !isEmptyStarterId(playerId));
+        for (const playerId of new Set([...rosteredPlayerIds, ...starterSet])) {
           const points = team.players_points?.[playerId];
           if (!Number.isFinite(points)) continue;
           const player = players[playerId];
@@ -597,8 +602,8 @@ function lineupWeeks(seasons: SeasonData[], observations: PlayerObservation[], p
         const managerIds = ownersByRoster.get(team.roster_id) ?? [];
         if (managerIds.length === 0) continue;
         const cohort = cohortFor(managerIds);
-        const teamPlayers = new Set(team.players ?? []);
-        const starterIds = [...new Set(team.starters ?? [])];
+        const teamPlayers = new Set((team.players ?? []).filter((playerId) => !isEmptyStarterId(playerId)));
+        const starterIds = [...new Set((team.starters ?? []).filter((playerId) => !isEmptyStarterId(playerId)))];
         if (teamPlayers.size === 0 || starterIds.length === 0) continue;
         if (starterIds.some((playerId) => !players[playerId]?.position)) continue;
         const pointMap = team.players_points ?? {};
@@ -835,7 +840,7 @@ function rawStatRecords({ seasons, players, rawStats, stage }: {
         const managerIds = ownersByRoster.get(team.roster_id) ?? [];
         if (managerIds.length === 0) continue;
         const valuesByPosition = new Map<string | null, RawStatValues>();
-        const starterIds = new Set(team.starters ?? []);
+        const starterIds = new Set((team.starters ?? []).filter((playerId) => !isEmptyStarterId(playerId)));
         let completeStarterStats = starterIds.size > 0;
         for (const playerId of starterIds) {
           const values = statsForWeek.get(playerId);
@@ -929,7 +934,7 @@ export async function getPlayerRecords(leagueChain: LeagueYearEntry[], timeframe
   const chain = selectedChain(leagueChain, timeframe);
   const [seasons, players] = await Promise.all([loadSeasonHistory(chain), getPlayers()]);
   const playerIds = [...new Set(seasons.flatMap((season) => season.weeklyMatchups.flatMap((week) =>
-    week.flatMap((matchup) => [...(matchup.players ?? []), ...(matchup.starters ?? [])]),
+    week.flatMap((matchup) => [...(matchup.players ?? []), ...(matchup.starters ?? [])].filter((playerId) => !isEmptyStarterId(playerId))),
   )))];
   const rawStats = await getNflversePlayerStats({
     seasons: seasons.map(({ entry }) => entry.season),
