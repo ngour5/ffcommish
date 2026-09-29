@@ -7,7 +7,7 @@ import { loadSeasonHistory, ownerIds, type SeasonData } from './season-data';
 
 export type CareerStage = 'regular' | 'playoffs';
 export type CareerCategory = 'Winning' | 'Scoring' | 'Playoffs' | 'Hardware' | 'Luck & Schedule';
-export type CareerValueFormat = 'count' | 'percentage' | 'points' | 'precise-points' | 'wins';
+export type CareerValueFormat = 'count' | 'percentage' | 'points' | 'precise-points' | 'rounded-points' | 'wins';
 
 export interface CareerRecordRow {
   managerId: string;
@@ -559,6 +559,7 @@ export function formatCareerValue(value: number, format: CareerValueFormat): str
     const number = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
     return `${value > 0 ? '+' : ''}${number}`;
   }
+  if (format === 'rounded-points') return new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(value);
   if (format === 'wins') return `${value > 0 ? '+' : ''}${value.toFixed(1)} wins`;
   return new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(value);
 }
