@@ -225,6 +225,74 @@ test('calculates all 20 front-office records from completed transactions and dra
   assert.equal(findRecord(records, 'Best Drafter by Position').rows[0].managerName, 'Manager A · QB');
 });
 
+test('uses raw matchup points for acquisitions and drops outside complete matchup groups', () => {
+  const currentSeason = season('2024', [
+    week({ 1: {}, 2: {}, 3: {}, 4: {} }),
+    week({ 1: { 'waiver-good': 12 }, 2: {}, 3: {}, 4: {} }).map((row) => ({ ...row, matchup_id: 0 })),
+    week({ 1: {}, 2: {}, 3: {}, 4: {} }),
+    week({ 1: {}, 2: { 'waiver-good': 20 }, 3: {}, 4: {} }).map((row) => ({ ...row, matchup_id: 0 })),
+  ]);
+  const records = calculateFrontOfficeRecords({
+    seasons: [currentSeason],
+    transactions: [
+      {
+        season: currentSeason,
+        week: 1,
+        transaction: transaction({ id: 'waiver-unpaired', type: 'waiver', rosterIds: [1], adds: { 'waiver-good': 1 }, bid: 5 }),
+      },
+      {
+        season: currentSeason,
+        week: 3,
+        transaction: transaction({ id: 'drop-unpaired', type: 'free_agent', rosterIds: [1, 2], adds: { 'waiver-good': 2 }, drops: { 'waiver-good': 1 } }),
+      },
+    ],
+    drafts: [],
+    players,
+  });
+
+  assert.equal(findRecord(records, 'Career Waiver Value').rows.find((row) => row.managerName === 'Manager A')?.value, 12);
+  assert.equal(findRecord(records, 'Greatest Pickup').rows.find((row) => row.managerName === 'Manager A')?.value, 12);
+  assert.equal(findRecord(records, 'Best FAAB Acquisition').rows[0]?.value, 7);
+  assert.equal(findRecord(records, 'FAAB Return on Investment').rows[0]?.value, 2.4);
+  assert.equal(findRecord(records, 'The Ones That Got Away').rows[0]?.value, -20);
+});
+
+test('does not report FAAB return when a paid claim has missing started-player points', () => {
+  const currentSeason = season('2024', [
+    week({ 1: {}, 2: {}, 3: {}, 4: {} }),
+    [
+      {
+        ...matchup(1, { 'waiver-good': 10 }),
+        players: ['waiver-good', 'waiver-bad'],
+        starters: ['waiver-good', 'waiver-bad'],
+      },
+      matchup(2, {}),
+      matchup(3, {}),
+      matchup(4, {}),
+    ],
+  ]);
+  const records = calculateFrontOfficeRecords({
+    seasons: [currentSeason],
+    transactions: [
+      {
+        season: currentSeason,
+        week: 1,
+        transaction: transaction({ id: 'known-faab-return', type: 'waiver', rosterIds: [1], adds: { 'waiver-good': 1 }, bid: 1 }),
+      },
+      {
+        season: currentSeason,
+        week: 1,
+        transaction: transaction({ id: 'missing-faab-return', type: 'waiver', rosterIds: [1], adds: { 'waiver-bad': 1 }, bid: 99 }),
+      },
+    ],
+    drafts: [],
+    players,
+  });
+
+  assert.equal(findRecord(records, 'Highest FAAB Bid').rows[0]?.value, 99);
+  assert.equal(findRecord(records, 'FAAB Return on Investment').rows.find((row) => row.managerName === 'Manager A'), undefined);
+});
+
 test('keeps unsupported and unfinished source rows empty and ignores same-week points', () => {
   const currentSeason = season('2023', [
     week({ 1: { 'waiver-good': 100 }, 2: {}, 3: {}, 4: {} }),
@@ -362,4 +430,26 @@ test('returns all front-office records with empty rows when source history is ab
   const records = calculateFrontOfficeRecords({ seasons: [], transactions: [], drafts: [], players: {} });
   assert.equal(records.length, 20);
   assert.ok(records.every((record) => record.rows.length === 0));
+  assert.deepEqual(records.map(({ id, group, title }) => ({ id, group, title })), [
+    { id: 'F01', group: 'Activity', title: 'Most Trades' },
+    { id: 'F02', group: 'Activity', title: 'Most Roster Moves' },
+    { id: 'F03', group: 'Trades', title: 'Most Frequent Trade Partners' },
+    { id: 'F04', group: 'Waivers & FAAB', title: 'Career Waiver Value' },
+    { id: 'F05', group: 'Trades', title: 'Career Trade Value' },
+    { id: 'F06', group: 'Waivers & FAAB', title: 'Greatest Pickup' },
+    { id: 'F07', group: 'Waivers & FAAB', title: 'The Ones That Got Away' },
+    { id: 'F08', group: 'Waivers & FAAB', title: 'Highest FAAB Bid' },
+    { id: 'F09', group: 'Waivers & FAAB', title: 'Best FAAB Acquisition' },
+    { id: 'F10', group: 'Waivers & FAAB', title: 'Worst FAAB Acquisition' },
+    { id: 'F11', group: 'Trades', title: 'Biggest Trade Heist' },
+    { id: 'F12', group: 'Trades', title: 'Costliest Trade Side' },
+    { id: 'F13', group: 'Draft', title: 'Greatest Draft Pick' },
+    { id: 'F14', group: 'Draft', title: 'Biggest Draft Bust' },
+    { id: 'F15', group: 'Draft', title: 'Greatest Keeper' },
+    { id: 'F16', group: 'Draft', title: 'Best Career Drafter' },
+    { id: 'F17', group: 'Draft', title: 'Best Draft Season' },
+    { id: 'F18', group: 'Draft', title: 'Worst Draft Season' },
+    { id: 'F19', group: 'Draft', title: 'Best Drafter by Position' },
+    { id: 'F20', group: 'Waivers & FAAB', title: 'FAAB Return on Investment' },
+  ]);
 });
