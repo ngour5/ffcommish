@@ -1,9 +1,9 @@
-import type { BracketGame, LeagueYearEntry, Matchup } from './sleeper';
+import type { LeagueYearEntry, Matchup } from './sleeper';
 import { loadSeasonHistory, ownerIds, type SeasonData } from './season-data';
 import type { RecordBookTimeframe } from './season-records';
 
 export type MatchupStage = 'regular' | 'playoffs';
-export type MatchupRecordFormat = 'points' | 'percentage';
+export type MatchupRecordFormat = 'points' | 'precise-points' | 'percentage';
 
 export interface MatchupRecordRow {
   key: string;
@@ -48,28 +48,6 @@ type Metric = Pick<MatchupRecord, 'id' | 'group' | 'title' | 'description' | 'fo
   direction: 'high' | 'low';
 };
 
-function rosterPairKey(first: number, second: number): string {
-  return first < second ? `${first}:${second}` : `${second}:${first}`;
-}
-
-function resolveSlot(slot: BracketGame['t1'], gamesById: Map<number, BracketGame>): number | null {
-  if (typeof slot === 'number') return slot;
-  const source = 'w' in slot ? gamesById.get(slot.w) : gamesById.get(slot.l);
-  const rosterId = 'w' in slot ? source?.w : source?.l;
-  return typeof rosterId === 'number' ? rosterId : null;
-}
-
-function winnersBracketPairs(season: SeasonData): Set<string> {
-  const gamesById = new Map(season.winnersBracket.map((game) => [game.m, game]));
-  const pairs = new Set<string>();
-  for (const game of season.winnersBracket) {
-    const first = resolveSlot(game.t1, gamesById);
-    const second = resolveSlot(game.t2, gamesById);
-    if (first !== null && second !== null) pairs.add(rosterPairKey(first, second));
-  }
-  return pairs;
-}
-
 function matchupGroups(matchups: Matchup[]): [Matchup, Matchup][] {
   const byId = new Map<number, Matchup[]>();
   for (const row of matchups) {
@@ -88,14 +66,12 @@ function gamesForSeason(season: SeasonData): GameResult[] {
   ]));
   const managerIdsByRoster = new Map(season.rosters.map((roster) => [roster.roster_id, ownerIds(roster)]));
   const playoffWeekStart = season.entry.playoffWeekStart ?? 15;
-  const playoffPairs = winnersBracketPairs(season);
   const games: GameResult[] = [];
 
   for (const [weekIndex, matchups] of season.weeklyMatchups.entries()) {
     const week = weekIndex + 1;
     const stage: MatchupStage = week < playoffWeekStart ? 'regular' : 'playoffs';
     for (const [first, second] of matchupGroups(matchups)) {
-      if (stage === 'playoffs' && !playoffPairs.has(rosterPairKey(first.roster_id, second.roster_id))) continue;
       const firstManagerIds = managerIdsByRoster.get(first.roster_id) ?? [];
       const secondManagerIds = managerIdsByRoster.get(second.roster_id) ?? [];
       games.push({
@@ -147,12 +123,12 @@ function teamRow(game: GameResult, team: TeamResult, opponent: TeamResult, value
 function metrics(): Metric[] {
   const group = 'Scoring, Margins & Drama' as const;
   return [
-    { id: 'M01', group, title: 'Highest Team Score', description: 'Highest score by one team in a completed regular-season or winners-bracket game.', format: 'points', direction: 'high' },
-    { id: 'M02', group, title: 'Lowest Team Score', description: 'Lowest score by one team in a completed regular-season or winners-bracket game.', format: 'points', direction: 'low' },
+    { id: 'M01', group, title: 'Highest Team Score', description: 'Highest score by one team in a completed regular-season or postseason matchup.', format: 'points', direction: 'high' },
+    { id: 'M02', group, title: 'Lowest Team Score', description: 'Lowest score by one team in a completed regular-season or postseason matchup.', format: 'points', direction: 'low' },
     { id: 'M03', group, title: 'Highest Combined Score', description: 'Highest combined score in a completed game.', format: 'points', direction: 'high' },
     { id: 'M04', group, title: 'Lowest Combined Score', description: 'Lowest combined score in a completed game.', format: 'points', direction: 'low' },
     { id: 'M05', group, title: 'Biggest Blowout', description: 'Largest winning margin in a completed game.', format: 'points', direction: 'high' },
-    { id: 'M06', group, title: 'Narrowest Win', description: 'Smallest positive winning margin; tied games are excluded.', format: 'points', direction: 'low' },
+    { id: 'M06', group, title: 'Narrowest Win', description: 'Smallest positive winning margin; tied games are excluded.', format: 'precise-points', direction: 'low' },
     { id: 'M07', group, title: 'Highest Score in a Loss', description: 'Highest score by a team that lost its game.', format: 'points', direction: 'high' },
     { id: 'M08', group, title: 'Lowest Score in a Win', description: 'Lowest score by a team that won its game.', format: 'points', direction: 'low' },
     { id: 'M09', group, title: 'Largest Share of the Game', description: 'Largest share of both teams’ combined points scored by one team.', format: 'percentage', direction: 'high' },
