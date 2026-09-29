@@ -41,7 +41,7 @@ export function getLeagueMatchups(leagueId: string, week: number, options?: { re
 }
 
 export function getLeagueWinnersBracket(leagueId: string, options?: { revalidate?: number }) {
-  return sleeperFetch<BracketMatch[]>(`/league/${leagueId}/winners_bracket`, options);
+  return sleeperFetch<BracketGame[]>(`/league/${leagueId}/winners_bracket`, options);
 }
 
 export function getNFLState() {
@@ -114,6 +114,7 @@ export interface League {
 export interface LeagueYearEntry {
   season: string;
   leagueId: string;
+  playoffWeekStart?: number;
 }
 
 export async function getLeagueChain(
@@ -127,7 +128,11 @@ export async function getLeagueChain(
   while (currentId && !visited.has(currentId)) {
     visited.add(currentId);
     const league = await getLeague(currentId, options);
-    chain.unshift({ season: league.season, leagueId: currentId });
+    chain.unshift({
+      season: league.season,
+      leagueId: currentId,
+      playoffWeekStart: league.settings?.playoff_week_start,
+    });
     currentId = league.previous_league_id;
   }
 
@@ -163,6 +168,16 @@ export interface Matchup {
   players: string[];
   starters: string[];
   players_points: Record<string, number>;
+}
+
+export interface BracketGame {
+  r: number;
+  m: number;
+  t1: number | { w: number } | { l: number };
+  t2: number | { w: number } | { l: number };
+  w: number | null;
+  l: number | null;
+  p?: number | null;
 }
 
 export interface SleeperPlayer {
