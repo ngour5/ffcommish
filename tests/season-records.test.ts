@@ -26,6 +26,7 @@ function makeSeason(weeklyMatchups: SeasonData['weeklyMatchups']): SeasonData {
     ],
     weeklyMatchups,
     winnersBracket: [],
+    losersBracket: [],
   };
 }
 
