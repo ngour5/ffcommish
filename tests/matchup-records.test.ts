@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { formatCareerValue } from '../lib/career-records';
 import type { SeasonData } from '../lib/season-data';
 import { calculateMatchupRecords, filterMatchupRecords } from '../lib/matchup-records';
 
@@ -10,6 +11,7 @@ function makeMatchup(rosterId: number, matchupId: number, points: number) {
 function makeSeason(): SeasonData {
   return {
     entry: { season: '2023', leagueId: 'league-2023', playoffWeekStart: 3 },
+    completedSeason: true,
     rosters: [
       { roster_id: 1, owner_id: 'manager-a', co_owners: [], settings: { wins: 0, losses: 0, ties: 0, fpts: 0, fpts_decimal: 0 } },
       { roster_id: 2, owner_id: 'manager-b', co_owners: [], settings: { wins: 0, losses: 0, ties: 0, fpts: 0, fpts_decimal: 0 } },
@@ -26,7 +28,7 @@ function makeSeason(): SeasonData {
     weeklyMatchups: [
       [makeMatchup(1, 1, 100), makeMatchup(2, 1, 90), makeMatchup(3, 2, 80), makeMatchup(4, 2, 70)],
       [makeMatchup(1, 1, 150), makeMatchup(2, 1, 140), makeMatchup(3, 2, 100), makeMatchup(4, 2, 100)],
-      [makeMatchup(1, 1, 200), makeMatchup(2, 1, 80), makeMatchup(3, 2, 50), makeMatchup(4, 2, 50)],
+      [makeMatchup(1, 1, 200), makeMatchup(2, 1, 80), makeMatchup(3, 2, 60.12), makeMatchup(4, 2, 60.10)],
     ],
     winnersBracket: [{ r: 1, m: 1, t1: 1, t2: 2, w: 1, l: 2, p: 1 }],
   };
@@ -38,31 +40,34 @@ function findRecord(records: ReturnType<typeof calculateMatchupRecords>, title: 
   return record;
 }
 
-test('calculates all nine matchup records and excludes consolation games', () => {
+test('calculates all nine matchup records including postseason consolation games', () => {
   const records = calculateMatchupRecords([makeSeason()]);
 
   assert.equal(records.length, 9);
   assert.equal(findRecord(records, 'Highest Team Score').rows[0].managerName, 'Manager A');
   assert.equal(findRecord(records, 'Highest Team Score').rows[0].value, 200);
   assert.equal(findRecord(records, 'Lowest Team Score').rows[0].managerName, 'Manager D');
-  assert.equal(findRecord(records, 'Lowest Team Score').rows[0].value, 70);
+  assert.equal(findRecord(records, 'Lowest Team Score').rows[0].value, 60.10);
   assert.equal(findRecord(records, 'Highest Combined Score').rows[0].value, 290);
-  assert.equal(findRecord(records, 'Lowest Combined Score').rows[0].value, 150);
+  assert.equal(findRecord(records, 'Lowest Combined Score').rows[0].value, 120.22);
   assert.equal(findRecord(records, 'Biggest Blowout').rows[0].value, 120);
-  assert.equal(findRecord(records, 'Narrowest Win').rows[0].value, 10);
+  assert.ok(Math.abs(findRecord(records, 'Narrowest Win').rows[0].value - 0.02) < 1e-9);
+  assert.equal(findRecord(records, 'Narrowest Win').rows[0].stage, 'playoffs');
+  assert.equal(findRecord(records, 'Narrowest Win').format, 'precise-points');
+  assert.equal(formatCareerValue(findRecord(records, 'Narrowest Win').rows[0].value, 'precise-points'), '+0.02');
   assert.equal(findRecord(records, 'Highest Score in a Loss').rows[0].managerName, 'Manager B');
   assert.equal(findRecord(records, 'Highest Score in a Loss').rows[0].value, 140);
   assert.equal(findRecord(records, 'Lowest Score in a Win').rows[0].managerName, 'Manager C & Co-owner C');
-  assert.equal(findRecord(records, 'Lowest Score in a Win').rows[0].value, 80);
+  assert.equal(findRecord(records, 'Lowest Score in a Win').rows[0].value, 60.12);
   assert.equal(findRecord(records, 'Largest Share of the Game').rows[0].value, 200 / 280);
 });
 
-test('filters by manager and winners-bracket stage while keeping game context', () => {
+test('filters by manager and postseason stage while keeping game context', () => {
   const records = calculateMatchupRecords([makeSeason()]);
   const filtered = filterMatchupRecords({ records, managerId: 'manager-d', stage: 'playoffs' });
 
-  assert.equal(findRecord(filtered, 'Highest Team Score').rows.length, 0);
-  assert.equal(findRecord(filtered, 'Highest Combined Score').rows.length, 0);
+  assert.equal(findRecord(filtered, 'Highest Team Score').rows.length, 1);
+  assert.equal(findRecord(filtered, 'Highest Combined Score').rows.length, 1);
 
   const playoffRecords = filterMatchupRecords({ records, managerId: 'manager-a', stage: 'playoffs' });
   const highestScore = findRecord(playoffRecords, 'Highest Team Score').rows[0];
