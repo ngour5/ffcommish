@@ -3,6 +3,7 @@ import { getPlayers } from './sleeper';
 import { loadSeasonHistory, ownerIds, type SeasonData } from './season-data';
 import type { RecordBookTimeframe } from './season-records';
 import type { MatchupStage } from './matchup-records';
+import { getNflversePlayerStats } from './nflverse-player-stats';
 
 export type PlayerRecordFormat = 'count' | 'points' | 'percentage';
 export type PlayerRecordStage = 'all' | MatchupStage;
@@ -112,12 +113,12 @@ function rawStatDefinitions(): RecordDefinition[] {
   const rows: RecordDefinition[] = [];
   RAW_STATS.forEach((stat, index) => {
     const number = FIRST_RAW_STAT_RECORD_NUMBER + index * 6;
-    rows.push({ number, group: 'Team Raw Stats · Careers', title: `Career ${stat.label}`, description: 'Raw production from submitted starters. Results appear when a supported NFL-stat source is configured.', format: 'count', direction: 'high' });
-    rows.push({ number: number + 1, group: 'Team Raw Stats · Seasons', title: `Most ${stat.label} in a Season`, description: 'Raw production from submitted starters. Results appear when a supported NFL-stat source is configured.', format: 'count', direction: 'high' });
-    rows.push({ number: number + 2, group: 'Team Raw Stats · Weeks', title: `Most ${stat.label} in a Week`, description: 'Raw production from submitted starters. Results appear when a supported NFL-stat source is configured.', format: 'count', direction: 'high' });
-    rows.push({ number: number + 3, group: 'Player Raw Stats · Careers', title: `Player Career ${stat.label}`, description: 'Raw production in weeks when the player appeared in this league’s roster archive. Results appear when a supported NFL-stat source is configured.', format: 'count', direction: 'high' });
-    rows.push({ number: number + 4, group: 'Player Raw Stats · Seasons', title: `Player Season ${stat.label}`, description: 'Raw production in weeks when the player appeared in this league’s roster archive. Results appear when a supported NFL-stat source is configured.', format: 'count', direction: 'high' });
-    rows.push({ number: number + 5, group: 'Player Raw Stats · Weeks', title: `Player Game ${stat.label}`, description: 'Raw production in weeks when the player appeared in this league’s roster archive. Results appear when a supported NFL-stat source is configured.', format: 'count', direction: 'high' });
+    rows.push({ number, group: 'Team Raw Stats · Careers', title: `Career ${stat.label}`, description: 'Raw NFL production from submitted starters, summed across the selected league history.', format: 'count', direction: 'high' });
+    rows.push({ number: number + 1, group: 'Team Raw Stats · Seasons', title: `Most ${stat.label} in a Season`, description: 'Raw NFL production from submitted starters in one league season.', format: 'count', direction: 'high' });
+    rows.push({ number: number + 2, group: 'Team Raw Stats · Weeks', title: `Most ${stat.label} in a Week`, description: 'Raw NFL production from submitted starters in one league week.', format: 'count', direction: 'high' });
+    rows.push({ number: number + 3, group: 'Player Raw Stats · Careers', title: `Player Career ${stat.label}`, description: 'NFL production in games from weeks when the player appeared in this league’s roster archive.', format: 'count', direction: 'high' });
+    rows.push({ number: number + 4, group: 'Player Raw Stats · Seasons', title: `Player Season ${stat.label}`, description: 'NFL production in games from weeks when the player appeared in this league’s roster archive.', format: 'count', direction: 'high' });
+    rows.push({ number: number + 5, group: 'Player Raw Stats · Weeks', title: `Player Game ${stat.label}`, description: 'NFL production in the week when the player appeared in this league’s roster archive.', format: 'count', direction: 'high' });
   });
   return rows;
 }
@@ -835,6 +836,14 @@ function selectedChain(leagueChain: LeagueYearEntry[], timeframe: RecordBookTime
 export async function getPlayerRecords(leagueChain: LeagueYearEntry[], timeframe: RecordBookTimeframe, stage: PlayerRecordStage): Promise<PlayerRecordBookData> {
   const chain = selectedChain(leagueChain, timeframe);
   const [seasons, players] = await Promise.all([loadSeasonHistory(chain), getPlayers()]);
+  const playerIds = [...new Set(seasons.flatMap((season) => season.weeklyMatchups.flatMap((week) =>
+    week.flatMap((matchup) => [...(matchup.players ?? []), ...(matchup.starters ?? [])]),
+  )))];
+  const rawStats = await getNflversePlayerStats({
+    seasons: seasons.map(({ entry }) => entry.season),
+    players,
+    playerIds,
+  });
   const managers = new Map<string, string>();
   for (const season of seasons) {
     const names = namesById(season);
@@ -845,7 +854,7 @@ export async function getPlayerRecords(leagueChain: LeagueYearEntry[], timeframe
   const positions = [...new Set(Object.values(players).flatMap((player) => player.position ? [player.position.toUpperCase()] : []))]
     .sort((first, second) => first.localeCompare(second));
   return {
-    records: calculatePlayerRecords({ seasons, players, stage }),
+    records: calculatePlayerRecords({ seasons, players, rawStats, stage }),
     managers: [...managers].map(([id, name]) => ({ id, name })).sort((first, second) => first.name.localeCompare(second.name)),
     positions,
     seasons: seasons.map(({ entry }) => entry.season),
