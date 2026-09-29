@@ -44,6 +44,7 @@ function makeSeason({
     ],
     weeklyMatchups: weeks,
     winnersBracket,
+    losersBracket: [],
   };
 }
 

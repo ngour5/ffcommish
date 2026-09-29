@@ -1,8 +1,7 @@
 import type { LeagueYearEntry, Matchup, SleeperPlayer } from './sleeper';
 import { getPlayers } from './sleeper';
-import { loadSeasonHistory, ownerIds, type SeasonData } from './season-data';
+import { loadSeasonHistory, ownerIds, type MatchupStage, type SeasonData } from './season-data';
 import type { RecordBookTimeframe } from './season-records';
-import type { MatchupStage } from './matchup-records';
 import { getNflversePlayerStats } from './nflverse-player-stats';
 
 export type PlayerRecordFormat = 'count' | 'points' | 'percentage';

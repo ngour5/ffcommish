@@ -30,6 +30,7 @@ function playerSeason({ weeks, playoffWeekStart = weeks.length + 1, rosterPositi
     ],
     weeklyMatchups: weeks,
     winnersBracket: [{ r: 1, m: 1, t1: 1, t2: 2, w: 1, l: 2, p: 1 }],
+    losersBracket: [],
   };
 }
 
