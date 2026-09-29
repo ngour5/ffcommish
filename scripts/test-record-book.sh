@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-test_output=$(mktemp -d "${TMPDIR:-/tmp}/ffcommish-record-book.XXXXXX")
+test_output=$(mktemp -d "${TMPDIR:-/tmp}/ffcommish-season-records.XXXXXX")
 trap 'rm -rf "$test_output"' EXIT INT TERM
 
 ./node_modules/.bin/tsc \
@@ -14,6 +14,7 @@ trap 'rm -rf "$test_output"' EXIT INT TERM
   --esModuleInterop \
   --outDir "$test_output" \
   node_modules/next/types/global.d.ts \
-  tests/season-records.test.ts
+  tests/season-records.test.ts \
+  tests/matchup-records.test.ts
 
-node --test "$test_output/tests/season-records.test.js"
+node --test "$test_output/tests/season-records.test.js" "$test_output/tests/matchup-records.test.js"
