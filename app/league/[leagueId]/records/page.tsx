@@ -165,9 +165,10 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
   const backHref = rootLeagueId === leagueId ? `/league/${leagueId}` : `/league/${leagueId}?rootLeagueId=${rootLeagueId}`;
   const timeframeParam = timeframe === 'all' ? '' : `&timeframe=${timeframe}`;
   const managerParam = managerId === 'everyone' ? '' : `&manager=${encodeURIComponent(managerId)}`;
-  const categoryHref = (nextCategory: 'career' | 'seasons' | 'matchups' | 'streaks' | 'players' | 'front-office') => {
+  const categoryHref = (nextCategory: typeof category) => {
     const stageParam = (nextCategory === 'career' || nextCategory === 'matchups' || nextCategory === 'players') && stage !== 'all' ? `&stage=${stage}` : '';
-    return `/league/${leagueId}/records?rootLeagueId=${encodeURIComponent(rootLeagueId)}${timeframeParam}${managerParam}${stageParam}&category=${nextCategory}`;
+    const positionParam = nextCategory === 'players' && position !== 'all' ? `&position=${encodeURIComponent(position)}` : '';
+    return `/league/${leagueId}/records?rootLeagueId=${encodeURIComponent(rootLeagueId)}${timeframeParam}${managerParam}${stageParam}${positionParam}&category=${nextCategory}`;
   };
   const categoryConfig = {
     career: { label: 'career', groups: ['Winning', 'Scoring', 'Playoffs', 'Hardware', 'Luck & Schedule'] },

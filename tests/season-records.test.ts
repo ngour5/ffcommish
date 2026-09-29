@@ -88,3 +88,33 @@ test('returns all 17 records with empty rows when no weeks are available', () =>
   assert.equal(records.length, 17);
   assert.ok(records.every((record) => record.rows.length === 0));
 });
+
+test('excludes the in-progress season and groups all-play losses under lowlights', () => {
+  const complete = makeSeason([
+    [makeMatchup(1, 1, 100), makeMatchup(2, 1, 90), makeMatchup(3, 2, 100), makeMatchup(4, 2, 80)],
+    [],
+    [makeMatchup(1, 1, 150), makeMatchup(2, 1, 170), makeMatchup(3, 2, 120), makeMatchup(4, 2, 120)],
+    [makeMatchup(1, 1, 200), makeMatchup(2, 1, 100), makeMatchup(3, 2, 100), makeMatchup(4, 2, 80)],
+  ]);
+  const inProgress: SeasonData = {
+    ...complete,
+    entry: { ...complete.entry, season: '2024', leagueId: 'league-2024' },
+    completedSeason: false,
+    weeklyMatchups: [[
+      makeMatchup(1, 1, 1), makeMatchup(2, 1, 999),
+      makeMatchup(3, 2, 2), makeMatchup(4, 2, 998),
+    ]],
+  };
+  const records = calculateSeasonRecords([complete, inProgress]);
+
+  assert.ok(records.every((record) => record.rows.every((row) => !row.context.startsWith('2024'))));
+  assert.deepEqual(
+    records.reduce<Record<string, number>>((counts, record) => {
+      counts[record.group] = (counts[record.group] ?? 0) + 1;
+      return counts;
+    }, {}),
+    { 'Best Seasons': 9, Lowlights: 4, 'Luck & Schedule': 4 },
+  );
+  assert.equal(findRecord(records, 'Most All-Play Losses in a Season').group, 'Lowlights');
+  assert.equal(findRecord(records, 'Most Points in a Season').rows[0].value, 450);
+});

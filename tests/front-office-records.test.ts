@@ -190,7 +190,9 @@ test('calculates all 20 front-office records from completed transactions and dra
   assert.equal(findRecord(records, 'Biggest Trade Heist').rows[0].managerIds[0], 'manager-b');
   assert.equal(findRecord(records, 'Biggest Trade Heist').rows[0].value, 36);
   assert.equal(findRecord(records, 'Costliest Trade Side').rows[0].managerIds[0], 'manager-a');
-  assert.equal(findRecord(records, 'Costliest Trade Side').rows[0].value, 36);
+  assert.equal(findRecord(records, 'Costliest Trade Side').format, 'signed-points');
+  assert.equal(findRecord(records, 'Costliest Trade Side').direction, 'low');
+  assert.equal(findRecord(records, 'Costliest Trade Side').rows[0].value, -36);
   assert.equal(findRecord(records, 'Career Waiver Value').rows.find((row) => row.managerIds.includes('manager-a'))?.value, 12);
   assert.equal(findRecord(records, 'Greatest Pickup').rows[0].managerName, 'Manager A');
   assert.equal(findRecord(records, 'Greatest Pickup').rows[0].subjectLabel, 'Good Pickup');
@@ -308,6 +310,7 @@ test('scores traded picks after their original draft slot has a completed result
   assert.equal(findRecord(records, 'Biggest Trade Heist').rows[0].managerName, 'Manager B');
   assert.equal(findRecord(records, 'Biggest Trade Heist').rows[0].context.includes('2023 Round 1 pick'), true);
   assert.equal(findRecord(records, 'Costliest Trade Side').rows[0].managerName, 'Manager A');
+  assert.equal(findRecord(records, 'Costliest Trade Side').rows[0].value, -10);
 });
 
 test('parses Sleeper traded-pick owners and original draft-slot maps', async () => {

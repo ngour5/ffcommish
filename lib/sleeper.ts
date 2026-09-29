@@ -1,4 +1,10 @@
 const BASE_URL = 'https://api.sleeper.app/v1';
+const PLAYER_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+let playersCache: {
+  expiresAt: number;
+  promise: Promise<Record<string, SleeperPlayer>>;
+} | null = null;
 
 async function sleeperFetch<T>(path: string, options?: { revalidate?: number }): Promise<T> {
   const fetchOptions: RequestInit = options?.revalidate !== undefined
@@ -211,7 +217,15 @@ export function getNFLState() {
 }
 
 export function getPlayers() {
-  return sleeperFetch<Record<string, SleeperPlayer>>('/players/nfl', { revalidate: 86400 });
+  if (playersCache && playersCache.expiresAt > Date.now()) return playersCache.promise;
+
+  const promise = sleeperFetch<Record<string, SleeperPlayer>>('/players/nfl');
+  const cacheEntry = { expiresAt: Date.now() + PLAYER_CACHE_TTL_MS, promise };
+  playersCache = cacheEntry;
+  void promise.catch(() => {
+    if (playersCache === cacheEntry) playersCache = null;
+  });
+  return promise;
 }
 
 export interface League {

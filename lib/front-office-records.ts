@@ -106,7 +106,7 @@ const definitions: RecordDefinition[] = [
   { id: 'F03', group: 'Trades', title: 'Most Frequent Trade Partners', description: 'Manager pairs who completed the most trades together.', format: 'count', direction: 'high' },
   { id: 'F04', group: 'Trades', title: 'Career Trade Value', description: 'Net started fantasy points from traded players, plus realized fantasy points from traded picks once their draft has completed.', format: 'signed-points', direction: 'high' },
   { id: 'F05', group: 'Trades', title: 'Biggest Trade Heist', description: 'The most positive net realized fantasy points from players and picks received in one completed trade.', format: 'points', direction: 'high' },
-  { id: 'F06', group: 'Trades', title: 'Costliest Trade Side', description: 'The largest negative net realized fantasy points from players and picks sent in one completed trade.', format: 'points', direction: 'high' },
+  { id: 'F06', group: 'Trades', title: 'Costliest Trade Side', description: 'The largest negative net realized fantasy points from players and picks sent in one completed trade.', format: 'signed-points', direction: 'low' },
   { id: 'F07', group: 'Waivers & FAAB', title: 'Career Waiver Value', description: 'Started fantasy points from waiver and free-agent pickups, counted while each player remained on the acquiring roster.', format: 'points', direction: 'high' },
   { id: 'F08', group: 'Waivers & FAAB', title: 'Greatest Pickup', description: 'The most started fantasy points from one completed waiver or free-agent pickup after the claim week.', format: 'points', direction: 'high' },
   { id: 'F09', group: 'Waivers & FAAB', title: 'The Ones That Got Away', description: 'The largest negative started-point total produced by a dropped player for another league roster after the drop week.', format: 'signed-points', direction: 'low' },
@@ -390,7 +390,7 @@ function addActivityAndTradeRows({
         managerIds,
         managerName: teamName,
         context,
-        value: -net,
+        value: net,
       }));
     }
   }

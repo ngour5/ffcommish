@@ -766,14 +766,17 @@ function rawStatRecords({ seasons, players, rawStats, stage }: {
         const managerIds = ownersByRoster.get(team.roster_id) ?? [];
         if (managerIds.length === 0) continue;
         const teamValues: RawStatValues = {};
-        let matchedStarters = 0;
-        for (const playerId of new Set(team.starters ?? [])) {
+        const starterIds = new Set(team.starters ?? []);
+        let completeStarterStats = starterIds.size > 0;
+        for (const playerId of starterIds) {
           const values = statsForWeek.get(playerId);
-          if (!values) continue;
-          matchedStarters += 1;
+          if (!values) {
+            completeStarterStats = false;
+            continue;
+          }
           addRawStatValues(teamValues, values);
         }
-        if (matchedStarters > 0) {
+        if (completeStarterStats) {
           teamWeeks.push({
             managerIds,
             managerName: managerName(managerIds, names),
