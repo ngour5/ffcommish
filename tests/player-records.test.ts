@@ -155,3 +155,20 @@ test('calculates raw team and player records from weekly stat observations', () 
   assert.equal(record(playoffRecords, 'Career Passing Yards').rows[0].value, 300);
   assert.equal(record(playoffRecords, 'Player Game Passing Yards').rows[0].context, '2023 · Week 2 · Playoffs');
 });
+
+test('does not publish a partial team raw-stat total when a starter is unmapped', () => {
+  const season = playerSeason({ weeks: [[
+    playerMatchup(1, 1, ['qb', 'rb1'], ['qb', 'rb1'], { qb: 20, rb1: 10 }),
+    playerMatchup(2, 1, [], [], {}),
+    playerMatchup(3, 2, [], [], {}),
+    playerMatchup(4, 2, [], [], {}),
+  ]] });
+  const records = calculatePlayerRecords({
+    seasons: [season],
+    players,
+    rawStats: [{ playerId: 'qb', season: '2023', week: 1, values: { passing_yards: 250 } }],
+  });
+
+  assert.equal(record(records, 'Career Passing Yards').rows.length, 0);
+  assert.equal(record(records, 'Player Career Passing Yards').rows[0].value, 250);
+});
