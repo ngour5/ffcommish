@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { SeasonData } from '../lib/season-data';
-import { calculatePlayerRecords, filterPlayerRecords } from '../lib/player-records';
+import { calculatePlayerRecords, filterPlayerRecords, type PlayerRawStatObservation } from '../lib/player-records';
 import type { SleeperPlayer } from '../lib/sleeper';
 
 function playerMatchup(rosterId: number, matchupId: number, players: string[], starters: string[], playersPoints: Record<string, number>) {
@@ -60,7 +60,7 @@ test('calculates fantasy player, position, and legal lineup records from roster 
     playerMatchup(4, 2, [], [], {}),
   ];
   const season = playerSeason({ weeks: [week], rosterPositions: ['QB', 'RB', 'WR', 'TE', 'FLEX', 'K', 'DEF', 'BN'] });
-  const records = calculatePlayerRecords([season], players);
+  const records = calculatePlayerRecords({ seasons: [season], players });
 
   assert.equal(records.length, 78);
   assert.equal(record(records, 'Best Player Game').rows[0].subject.label, 'Runner Three');
@@ -73,8 +73,9 @@ test('calculates fantasy player, position, and legal lineup records from roster 
   assert.match(lineupGap?.context ?? '', /80\.0 started of 110\.0 optimal/);
   assert.equal(record(records, 'Highest Optimal Lineup').rows[0].value, 110);
   assert.equal(record(records, 'Perfect-Lineup Rate').rows.find((row) => row.managerIds.includes('manager-a'))?.value, 0);
-  assert.equal(record(records, 'Player Career Passing Yards').rows.length, 0);
-  assert.equal(record(records, 'Most Passing Yards in a Week').rows.length, 0);
+  const rawStatRecords = records.filter((candidate) => candidate.group.includes('Raw Stats'));
+  assert.equal(rawStatRecords.length, 66);
+  assert.ok(rawStatRecords.every((candidate) => candidate.rows.length === 0));
 });
 
 test('filters player records by manager and position and excludes consolation-playoff matchups', () => {
@@ -91,7 +92,7 @@ test('filters player records by manager and position and excludes consolation-pl
     playerMatchup(4, 2, ['te'], ['te'], { te: 150 }),
   ];
   const season = playerSeason({ weeks: [regularWeek, playoffWeek], playoffWeekStart: 2 });
-  const playoffRecords = calculatePlayerRecords([season], players, 'playoffs');
+  const playoffRecords = calculatePlayerRecords({ seasons: [season], players, stage: 'playoffs' });
   const bestGame = record(playoffRecords, 'Best Player Game').rows[0];
   assert.equal(bestGame.subject.label, 'Runner One');
   assert.equal(bestGame.value, 25);
@@ -100,4 +101,57 @@ test('filters player records by manager and position and excludes consolation-pl
   assert.ok(record(filtered, 'Best Player Game').rows.every((row) => row.subject.kind === 'player' && row.subject.position === 'RB'));
   assert.ok(record(filtered, 'Best Player Game').rows.every((row) => row.managerIds.includes('manager-a')));
   assert.equal(record(filtered, 'Player Game Passing Yards').rows.length, 0);
+});
+
+test('calculates raw team and player records from weekly stat observations', () => {
+  const firstWeek = [
+    playerMatchup(1, 1, ['qb', 'rb1', 'rb3', 'wr', 'k', 'def'], ['qb', 'rb1', 'wr', 'k', 'def'], {
+      qb: 20, rb1: 10, rb3: 0, wr: 12, k: 3, def: 4,
+    }),
+    playerMatchup(2, 1, [], [], {}),
+    playerMatchup(3, 2, [], [], {}),
+    playerMatchup(4, 2, [], [], {}),
+  ];
+  const secondWeek = [
+    playerMatchup(1, 1, ['qb'], ['qb'], { qb: 30 }),
+    playerMatchup(2, 1, [], [], {}),
+    playerMatchup(3, 2, [], [], {}),
+    playerMatchup(4, 2, [], [], {}),
+  ];
+  const season = playerSeason({ weeks: [firstWeek, secondWeek], playoffWeekStart: 2 });
+  const rawStats: PlayerRawStatObservation[] = [
+    { playerId: 'qb', season: '2023', week: 1, values: { passing_yards: 250, passing_tds: 2, passing_interceptions: 1 } },
+    { playerId: 'qb', season: '2023', week: 2, values: { passing_yards: 300, passing_tds: 3 } },
+    { playerId: 'rb1', season: '2023', week: 1, values: { rushing_yards: 75, rushing_tds: 1, receptions: 2, receiving_yards: 25, fumbles: 1 } },
+    { playerId: 'rb3', season: '2023', week: 1, values: { rushing_yards: 95 } },
+    { playerId: 'wr', season: '2023', week: 1, values: { receptions: 3, receiving_yards: 65, receiving_tds: 1 } },
+    { playerId: 'k', season: '2023', week: 1, values: { fg_made: 3 } },
+    { playerId: 'def', season: '2023', week: 1, values: { defensive_tds: 1 } },
+  ];
+
+  const records = calculatePlayerRecords({ seasons: [season], players, rawStats });
+
+  assert.equal(record(records, 'Career Passing Yards').rows[0].value, 550);
+  assert.equal(record(records, 'Career Passing TDs').rows[0].value, 5);
+  assert.equal(record(records, 'Career Interceptions Thrown').rows[0].value, 1);
+  assert.equal(record(records, 'Most Passing Yards in a Season').rows[0].value, 550);
+  assert.equal(record(records, 'Most Passing Yards in a Week').rows[0].value, 300);
+  assert.equal(record(records, 'Most Passing Yards in a Week').rows[0].context, '2023 · Week 2 · Playoffs');
+  assert.equal(record(records, 'Player Career Passing Yards').rows[0].value, 550);
+  assert.equal(record(records, 'Player Season Passing Yards').rows[0].value, 550);
+  assert.equal(record(records, 'Player Game Passing Yards').rows[0].value, 300);
+  assert.equal(record(records, 'Career Rushing Yards').rows[0].value, 75);
+  assert.equal(record(records, 'Most Rushing TDs in a Week').rows[0].value, 1);
+  assert.equal(record(records, 'Most Receptions in a Week').rows[0].value, 5);
+  assert.equal(record(records, 'Most Receiving Yards in a Season').rows[0].value, 90);
+  assert.equal(record(records, 'Most Receiving TDs in a Week').rows[0].value, 1);
+  assert.equal(record(records, 'Player Game Defensive TDs').rows[0].value, 1);
+  assert.equal(record(records, 'Most Field Goals Made in a Week').rows[0].value, 3);
+  assert.equal(record(records, 'Player Career Fumbles').rows[0].value, 1);
+  assert.equal(record(records, 'Player Career Rushing Yards').rows[0].subject.label, 'Runner Three');
+  assert.equal(record(records, 'Player Career Rushing Yards').rows[0].value, 95);
+
+  const playoffRecords = calculatePlayerRecords({ seasons: [season], players, rawStats, stage: 'playoffs' });
+  assert.equal(record(playoffRecords, 'Career Passing Yards').rows[0].value, 300);
+  assert.equal(record(playoffRecords, 'Player Game Passing Yards').rows[0].context, '2023 · Week 2 · Playoffs');
 });
