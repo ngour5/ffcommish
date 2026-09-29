@@ -34,6 +34,7 @@ const ROSTER_COLUMNS = ['season', 'gsis_id', 'sleeper_id'];
 const NFLVERSE_BASE_URL = 'https://github.com/nflverse/nflverse-data/releases/download';
 const DATA_REVALIDATE_SECONDS = 86_400;
 const PLAYER_STATS_CACHE_TTL_MS = DATA_REVALIDATE_SECONDS * 1000;
+const PLAYER_STATS_REQUEST_TIMEOUT_MS = 12_000;
 const MAX_PLAYER_STATS_CACHE_ENTRIES = 4;
 const FIRST_SUPPORTED_SEASON = 1999;
 const TEAM_CODE_ALIASES: Readonly<Record<string, string>> = {
@@ -107,8 +108,8 @@ async function readCsvRows(response: Response, url: string, requiredColumns: str
   await Promise.all([parsePipeline, consumeRows()]);
 }
 
-async function fetchNflverseCsv(url: string): Promise<Response> {
-  const response = await fetch(url, { next: { revalidate: DATA_REVALIDATE_SECONDS } });
+async function fetchNflverseCsv(url: string, signal: AbortSignal): Promise<Response> {
+  const response = await fetch(url, { next: { revalidate: DATA_REVALIDATE_SECONDS }, signal });
   if (!response.ok) throw new Error(`nflverse fetch failed: ${response.status} ${response.statusText} for ${url}`);
   return response;
 }
@@ -211,6 +212,7 @@ async function loadSeasonStats({
   defenseIdsByTeam,
   rosterCandidates,
   fallbackRosterCandidates,
+  signal,
 }: {
   season: string;
   playerIds: string[];
@@ -218,12 +220,13 @@ async function loadSeasonStats({
   defenseIdsByTeam: Map<string, string[]>;
   rosterCandidates: SleeperIdsByGsis;
   fallbackRosterCandidates: SleeperIdsByGsis;
+  signal: AbortSignal;
 }): Promise<PlayerRawStatObservation[]> {
   const playerUrl = `${NFLVERSE_BASE_URL}/stats_player/stats_player_week_${season}.csv.gz`;
   const teamUrl = `${NFLVERSE_BASE_URL}/stats_team/stats_team_week_${season}.csv.gz`;
   const [playerResponse, teamResponse] = await Promise.all([
-    fetchNflverseCsv(playerUrl),
-    fetchNflverseCsv(teamUrl),
+    fetchNflverseCsv(playerUrl, signal),
+    fetchNflverseCsv(teamUrl, signal),
   ]);
 
   const sleeperCandidates: SleeperIdsByGsis = new Map();
@@ -246,12 +249,13 @@ async function loadSeasonStats({
   return result;
 }
 
-async function loadSeasonRosterCandidates({ season, playerIdSet }: {
+async function loadSeasonRosterCandidates({ season, playerIdSet, signal }: {
   season: string;
   playerIdSet: Set<string>;
+  signal: AbortSignal;
 }): Promise<SleeperIdsByGsis> {
   const rosterUrl = `${NFLVERSE_BASE_URL}/rosters/roster_${season}.csv`;
-  const rosterResponse = await fetchNflverseCsv(rosterUrl);
+  const rosterResponse = await fetchNflverseCsv(rosterUrl, signal);
   const candidates: SleeperIdsByGsis = new Map();
   await readCsvRows(rosterResponse, rosterUrl, ROSTER_COLUMNS, (row) => {
     if (row.season?.trim() !== season) return;
@@ -275,7 +279,7 @@ function playerStatsCacheKey({ seasons, players, playerIds }: NflversePlayerStat
   return JSON.stringify({ seasons: [...new Set(seasons)].sort(), playerMetadata });
 }
 
-async function loadNflversePlayerStats({ seasons, players, playerIds }: NflversePlayerStatsInput): Promise<PlayerRawStatObservation[]> {
+async function loadNflversePlayerStats({ seasons, players, playerIds }: NflversePlayerStatsInput, signal: AbortSignal): Promise<PlayerRawStatObservation[]> {
   const playerIdSet = new Set(playerIds);
   if (playerIdSet.size === 0) return [];
   const defenseIdsByTeam = trackedDefenseIdsByTeam(playerIdSet, players);
@@ -285,7 +289,7 @@ async function loadNflversePlayerStats({ seasons, players, playerIds }: Nflverse
   });
   const seasonRosterResults = await Promise.all(supportedSeasons.map(async (season) => ({
     season,
-    candidates: await loadSeasonRosterCandidates({ season, playerIdSet }),
+    candidates: await loadSeasonRosterCandidates({ season, playerIdSet, signal }),
   })));
   const rosterCandidatesBySeason = new Map<string, SleeperIdsByGsis>();
   const allRosterCandidates: SleeperIdsByGsis = new Map();
@@ -302,6 +306,7 @@ async function loadNflversePlayerStats({ seasons, players, playerIds }: Nflverse
     defenseIdsByTeam,
     rosterCandidates: rosterCandidatesBySeason.get(season) ?? new Map<string, Set<string>>(),
     fallbackRosterCandidates: allRosterCandidates,
+    signal,
   })));
   return perSeason.flat();
 }
@@ -323,7 +328,7 @@ export function getNflversePlayerStats(input: NflversePlayerStatsInput): Promise
     if (oldestKey !== undefined) playerStatsCache.delete(oldestKey);
   }
 
-  const promise = loadNflversePlayerStats(input);
+  const promise = loadNflversePlayerStats(input, AbortSignal.timeout(PLAYER_STATS_REQUEST_TIMEOUT_MS));
   const entry = { expiresAt: now + PLAYER_STATS_CACHE_TTL_MS, promise };
   playerStatsCache.set(key, entry);
   void promise.catch(() => {
