@@ -78,7 +78,7 @@ test('calculates fantasy player, position, and legal lineup records from roster 
   assert.ok(rawStatRecords.every((candidate) => candidate.rows.length === 0));
 });
 
-test('filters player records by manager and position and excludes consolation-playoff matchups', () => {
+test('filters player records by manager and position and includes all playoff matchups', () => {
   const regularWeek = [
     playerMatchup(1, 1, ['rb1'], ['rb1'], { rb1: 10 }),
     playerMatchup(2, 1, ['rb2'], ['rb2'], { rb2: 20 }),
@@ -94,8 +94,8 @@ test('filters player records by manager and position and excludes consolation-pl
   const season = playerSeason({ weeks: [regularWeek, playoffWeek], playoffWeekStart: 2 });
   const playoffRecords = calculatePlayerRecords({ seasons: [season], players, stage: 'playoffs' });
   const bestGame = record(playoffRecords, 'Best Player Game').rows[0];
-  assert.equal(bestGame.subject.label, 'Runner One');
-  assert.equal(bestGame.value, 25);
+  assert.equal(bestGame.subject.label, 'Receiver');
+  assert.equal(bestGame.value, 200);
 
   const filtered = filterPlayerRecords({ records: playoffRecords, managerId: 'manager-a', position: 'RB' });
   assert.ok(record(filtered, 'Best Player Game').rows.every((row) => row.subject.kind === 'player' && row.subject.position === 'RB'));

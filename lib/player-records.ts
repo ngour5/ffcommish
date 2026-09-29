@@ -155,25 +155,6 @@ function managerName(managerIds: string[], names: Map<string, string>): string {
   return managerIds.map((id) => names.get(id) ?? id).join(' & ');
 }
 
-function bracketRosterPairs(season: SeasonData): Set<string> {
-  const gamesById = new Map(season.winnersBracket.map((game) => [game.m, game]));
-  const resolve = (slot: typeof season.winnersBracket[number]['t1']): number | null => {
-    if (typeof slot === 'number') return slot;
-    const source = gamesById.get('w' in slot ? slot.w : slot.l);
-    const rosterId = 'w' in slot ? source?.w : source?.l;
-    return typeof rosterId === 'number' ? rosterId : null;
-  };
-  return new Set(season.winnersBracket.flatMap((game) => {
-    const first = resolve(game.t1);
-    const second = resolve(game.t2);
-    return first === null || second === null ? [] : [pairKey(first, second)];
-  }));
-}
-
-function pairKey(first: number, second: number): string {
-  return first < second ? `${first}:${second}` : `${second}:${first}`;
-}
-
 function matchupGroups(matchups: Matchup[]): [Matchup, Matchup][] {
   const groups = new Map<number, Matchup[]>();
   for (const row of matchups) {
@@ -189,11 +170,7 @@ function rowsForStage(season: SeasonData, week: number, stage: PlayerRecordStage
   const playoffWeekStart = season.entry.playoffWeekStart ?? 15;
   const currentStage: MatchupStage = week < playoffWeekStart ? 'regular' : 'playoffs';
   if (stage !== 'all' && currentStage !== stage) return [];
-  const bracketPairs = currentStage === 'playoffs' ? bracketRosterPairs(season) : null;
-  return matchupGroups(season.weeklyMatchups[week - 1] ?? []).flatMap(([first, second]) => {
-    if (bracketPairs && !bracketPairs.has(pairKey(first.roster_id, second.roster_id))) return [];
-    return [first, second];
-  });
+  return matchupGroups(season.weeklyMatchups[week - 1] ?? []).flat();
 }
 
 function observationsFor(seasons: SeasonData[], players: Record<string, SleeperPlayer>, stage: PlayerRecordStage): PlayerObservation[] {
