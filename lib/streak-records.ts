@@ -2,7 +2,7 @@ import type { BracketGame, LeagueYearEntry, Matchup } from './sleeper';
 import { loadSeasonHistory, ownerIds, type SeasonData } from './season-data';
 import type { RecordBookTimeframe } from './season-records';
 
-export type StreakRecordFormat = 'count' | 'points';
+export type StreakRecordFormat = 'count' | 'points' | 'rounded-points';
 export type StreakRecordGroup = 'Weekly Streaks' | 'Droughts' | 'Season Streaks' | 'Milestone Wall';
 
 export interface StreakRecordRow {
@@ -51,6 +51,7 @@ interface SeasonResult {
   season: string;
   regularKnown: boolean;
   winningSeason: boolean;
+  inProgress: boolean;
   bracketKnown: boolean;
   playoffAppearance: boolean;
   championshipAppearance: boolean;
@@ -76,7 +77,7 @@ const definitions: Omit<StreakRecord, 'rows'>[] = [
   { id: 'ST12', group: 'Droughts', title: 'Championship Drought', description: 'Consecutive managed seasons without a title.', format: 'count' },
   { id: 'ST13', group: 'Season Streaks', title: 'Championship Streak', description: 'Consecutive league titles.', format: 'count' },
   { id: 'ST14', group: 'Milestone Wall', title: 'Win Milestones', description: 'The career-win ladder.', format: 'count' },
-  { id: 'ST15', group: 'Milestone Wall', title: 'Points Milestones', description: "The league's great scoring plateaus.", format: 'points' },
+  { id: 'ST15', group: 'Milestone Wall', title: 'Points Milestones', description: "The league's great scoring plateaus.", format: 'rounded-points' },
   { id: 'ST16', group: 'Milestone Wall', title: 'High-Score Milestones', description: 'Career weeks atop the scoreboard.', format: 'count' },
 ];
 
@@ -270,6 +271,7 @@ function completedBracket(season: SeasonData): {
 
 function seasonResults(seasons: SeasonData[], weeklyResults: WeeklyResult[]): SeasonResult[] {
   const facts: SeasonResult[] = [];
+  const latestSeason = seasons.at(-1)?.entry.season;
   for (const season of seasons) {
     const playoffWeekStart = season.entry.playoffWeekStart ?? 15;
     const expectedWeeks = playoffWeekStart - 1;
@@ -302,6 +304,7 @@ function seasonResults(seasons: SeasonData[], weeklyResults: WeeklyResult[]): Se
         season: season.entry.season,
         regularKnown: complete && games === expectedWeeks,
         winningSeason: wins + ties / 2 > games / 2,
+        inProgress: !season.completedSeason && season.entry.season === latestSeason,
         bracketKnown: bracket.known,
         playoffAppearance: bracket.appearances.has(roster.roster_id),
         championshipAppearance: bracket.finalists.has(roster.roster_id),
@@ -369,9 +372,9 @@ export function calculateStreakRecords(seasons: SeasonData[]): StreakRecord[] {
   const seasonsForStreaks = seasonResults(seasons, weeklyResults);
   addSeasonRuns(rowsById, seasonsForStreaks, 'ST08', (row) => row.regularKnown, (row) => row.winningSeason);
   addSeasonRuns(rowsById, seasonsForStreaks, 'ST09', (row) => row.bracketKnown, (row) => row.playoffAppearance);
-  addSeasonRuns(rowsById, seasonsForStreaks, 'ST10', (row) => row.bracketKnown, (row) => !row.playoffAppearance);
+  addSeasonRuns(rowsById, seasonsForStreaks, 'ST10', (row) => row.bracketKnown || row.inProgress, (row) => !row.playoffAppearance);
   addSeasonRuns(rowsById, seasonsForStreaks, 'ST11', (row) => row.bracketKnown, (row) => row.championshipAppearance);
-  addSeasonRuns(rowsById, seasonsForStreaks, 'ST12', (row) => row.bracketKnown, (row) => !row.championshipAppearance);
+  addSeasonRuns(rowsById, seasonsForStreaks, 'ST12', (row) => row.bracketKnown || row.inProgress, (row) => !row.championshipAppearance);
   addSeasonRuns(rowsById, seasonsForStreaks, 'ST13', (row) => row.bracketKnown, (row) => row.champion);
   addCareerMilestoneTotals(rowsById, weeklyResults, 'ST14', (row) => Number(row.result === 'win'));
   addCareerMilestoneTotals(rowsById, weeklyResults, 'ST15', (row) => row.points);
