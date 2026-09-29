@@ -233,7 +233,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
                 <option value="all">All stages</option>
                 <option value="regular">Regular season</option>
                 <option value="playoffs">Playoffs</option>
-                {category === 'matchups' ? (
+                {category === 'matchups' || category === 'players' ? (
                   <>
                     <option value="championship">Championship</option>
                     <option value="consolation">Consolation</option>

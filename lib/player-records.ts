@@ -1,11 +1,11 @@
 import type { LeagueYearEntry, Matchup, SleeperPlayer } from './sleeper';
 import { getPlayers } from './sleeper';
-import { loadSeasonHistory, ownerIds, type MatchupStage, type SeasonData } from './season-data';
+import { loadSeasonHistory, matchupStageFor, ownerIds, type MatchupStage, type MatchupStageFilter, type SeasonData } from './season-data';
 import type { RecordBookTimeframe } from './season-records';
 import { getNflversePlayerStats } from './nflverse-player-stats';
 
 export type PlayerRecordFormat = 'count' | 'points' | 'percentage';
-export type PlayerRecordStage = 'all' | MatchupStage;
+export type PlayerRecordStage = MatchupStageFilter;
 
 export interface PlayerRecordRow {
   key: string;
@@ -147,6 +147,19 @@ function isEmptyStarterId(playerId: string): boolean {
   return playerId === '0';
 }
 
+function stageLabel(stage: MatchupStage): string {
+  switch (stage) {
+    case 'regular': return 'Regular season';
+    case 'playoffs': return 'Playoffs';
+    case 'championship': return 'Championship';
+    case 'consolation': return 'Consolation';
+    default: {
+      const exhaustive: never = stage;
+      return exhaustive;
+    }
+  }
+}
+
 function cohortFor(managerIds: string[]): string {
   return [...managerIds].sort().join('|');
 }
@@ -157,25 +170,6 @@ function namesById(season: SeasonData): Map<string, string> {
 
 function managerName(managerIds: string[], names: Map<string, string>): string {
   return managerIds.map((id) => names.get(id) ?? id).join(' & ');
-}
-
-function bracketRosterPairs(season: SeasonData): Set<string> {
-  const gamesById = new Map(season.winnersBracket.map((game) => [game.m, game]));
-  const resolve = (slot: typeof season.winnersBracket[number]['t1']): number | null => {
-    if (typeof slot === 'number') return slot;
-    const source = gamesById.get('w' in slot ? slot.w : slot.l);
-    const rosterId = 'w' in slot ? source?.w : source?.l;
-    return typeof rosterId === 'number' ? rosterId : null;
-  };
-  return new Set(season.winnersBracket.flatMap((game) => {
-    const first = resolve(game.t1);
-    const second = resolve(game.t2);
-    return first === null || second === null ? [] : [pairKey(first, second)];
-  }));
-}
-
-function pairKey(first: number, second: number): string {
-  return first < second ? `${first}:${second}` : `${second}:${first}`;
 }
 
 function matchupGroups(matchups: Matchup[]): [Matchup, Matchup][] {
@@ -189,14 +183,21 @@ function matchupGroups(matchups: Matchup[]): [Matchup, Matchup][] {
   return [...groups.values()].filter((group): group is [Matchup, Matchup] => group.length === 2);
 }
 
-function rowsForStage(season: SeasonData, week: number, stage: PlayerRecordStage, includeConsolation = false): Matchup[] {
-  const playoffWeekStart = season.entry.playoffWeekStart ?? 15;
-  const currentStage: MatchupStage = week < playoffWeekStart ? 'regular' : 'playoffs';
-  if (stage !== 'all' && currentStage !== stage) return [];
-  const bracketPairs = currentStage === 'playoffs' && !includeConsolation ? bracketRosterPairs(season) : null;
+interface StagedTeam {
+  team: Matchup;
+  stage: MatchupStage;
+}
+
+function rowsForStage(season: SeasonData, week: number, selectedStage: PlayerRecordStage): StagedTeam[] {
   return matchupGroups(season.weeklyMatchups[week - 1] ?? []).flatMap(([first, second]) => {
-    if (bracketPairs && !bracketPairs.has(pairKey(first.roster_id, second.roster_id))) return [];
-    return [first, second];
+    const stage = matchupStageFor({
+      season,
+      week,
+      firstRosterId: first.roster_id,
+      secondRosterId: second.roster_id,
+    });
+    if (selectedStage !== 'all' && stage !== selectedStage) return [];
+    return [{ team: first, stage }, { team: second, stage }];
   });
 }
 
@@ -204,16 +205,13 @@ function observationsFor(
   seasons: SeasonData[],
   players: Record<string, SleeperPlayer>,
   stage: PlayerRecordStage,
-  includeConsolation = false,
 ): PlayerObservation[] {
   const observations: PlayerObservation[] = [];
   for (const season of seasons) {
     const ownersByRoster = new Map(season.rosters.map((roster) => [roster.roster_id, ownerIds(roster)]));
     const names = namesById(season);
     for (let week = 1; week <= season.weeklyMatchups.length; week += 1) {
-      const playoffWeekStart = season.entry.playoffWeekStart ?? 15;
-      const gameStage: MatchupStage = week < playoffWeekStart ? 'regular' : 'playoffs';
-      for (const team of rowsForStage(season, week, stage, includeConsolation)) {
+      for (const { team, stage: gameStage } of rowsForStage(season, week, stage)) {
         const managerIds = ownersByRoster.get(team.roster_id) ?? [];
         if (managerIds.length === 0) continue;
         const manager = managerName(managerIds, names);
@@ -247,13 +245,11 @@ function observationsFor(
 export function getPlayerObservations({
   seasons,
   players,
-  includeConsolation = false,
 }: {
   seasons: SeasonData[];
   players: Record<string, SleeperPlayer>;
-  includeConsolation?: boolean;
 }): PlayerObservation[] {
-  return observationsFor(seasons, players, 'all', includeConsolation);
+  return observationsFor(seasons, players, 'all');
 }
 
 function uniquePlayerWeeks(observations: PlayerObservation[]): PlayerObservation[] {
@@ -304,15 +300,14 @@ function row({
 
 function aggregatePlayers(
   observations: PlayerObservation[],
-  gameObservations: PlayerObservation[],
   players: Record<string, SleeperPlayer>,
 ): Map<string, PlayerRecordRow[]> {
   const uniqueWeeks = uniquePlayerWeeks(observations);
-  const bestGames = uniquePlayerWeeks(gameObservations).map((item) => row({
+  const bestGames = uniqueWeeks.map((item) => row({
     key: `game:${item.season}:${item.week}:${item.playerId}`,
     managerIds: item.managerIds,
     managerName: item.playerName,
-    context: `${item.managerName} · ${item.season} · Week ${item.week} · ${item.stage === 'regular' ? 'Regular season' : 'Playoffs'}`,
+    context: `${item.managerName} · ${item.season} · Week ${item.week} · ${stageLabel(item.stage)}`,
     value: item.points,
     position: item.position,
     playerId: item.playerId,
@@ -416,8 +411,8 @@ function positionWeeks(seasons: SeasonData[], observations: PlayerObservation[],
     const ownersByRoster = new Map(season.rosters.map((roster) => [roster.roster_id, ownerIds(roster)]));
     const names = namesById(season);
     for (let week = 1; week <= season.weeklyMatchups.length; week += 1) {
-      const rows = rowsForStage(season, week, stage, true);
-      for (const team of rows) {
+      const rows = rowsForStage(season, week, stage);
+      for (const { team, stage: gameStage } of rows) {
         const managerIds = ownersByRoster.get(team.roster_id) ?? [];
         const cohort = cohortFor(managerIds);
         const players = observationsByRosterWeek.get(`${season.entry.season}:${week}:${team.roster_id}`) ?? [];
@@ -432,7 +427,7 @@ function positionWeeks(seasons: SeasonData[], observations: PlayerObservation[],
           cohort,
           season: season.entry.season,
           week,
-          stage: week < (season.entry.playoffWeekStart ?? 15) ? 'regular' : 'playoffs',
+          stage: gameStage,
           pointsByPosition,
         });
       }
@@ -569,7 +564,7 @@ function lineupWeeks(seasons: SeasonData[], observations: PlayerObservation[], p
     const names = namesById(season);
     const ownersByRoster = new Map(season.rosters.map((roster) => [roster.roster_id, ownerIds(roster)]));
     for (let week = 1; week <= season.weeklyMatchups.length; week += 1) {
-      for (const team of rowsForStage(season, week, stage, true)) {
+      for (const { team, stage: gameStage } of rowsForStage(season, week, stage)) {
         const managerIds = ownersByRoster.get(team.roster_id) ?? [];
         if (managerIds.length === 0) continue;
         const cohort = cohortFor(managerIds);
@@ -595,7 +590,7 @@ function lineupWeeks(seasons: SeasonData[], observations: PlayerObservation[], p
           cohort,
           season: season.entry.season,
           week,
-          stage: week < (season.entry.playoffWeekStart ?? 15) ? 'regular' : 'playoffs',
+          stage: gameStage,
           actual,
           optimal,
         });
@@ -627,9 +622,9 @@ function lineupRecords(weeks: LineupWeek[]): Map<string, PlayerRecordRow[]> {
     perfect.push(row({ key: `perfect:${cohort}`, managerIds: first.managerIds, managerName: first.managerName, context: `${items.filter((item) => item.optimal - item.actual <= 0.01).length} of ${items.length} lineup weeks`, value: items.filter((item) => item.optimal - item.actual <= 0.01).length / items.length }));
     discipline.push(row({ key: `discipline:${cohort}`, managerIds: first.managerIds, managerName: first.managerName, context: `${items.length} lineup weeks`, value: averageLeft }));
     const bestWeek = items.reduce((best, item) => item.optimal - item.actual > best.optimal - best.actual ? item : best);
-    leftOnBench.push(row({ key: `bench:${cohort}:${bestWeek.season}:${bestWeek.week}`, managerIds: bestWeek.managerIds, managerName: bestWeek.managerName, context: `${bestWeek.season} · Week ${bestWeek.week} · ${bestWeek.stage === 'regular' ? 'Regular season' : 'Playoffs'} · ${bestWeek.actual.toFixed(1)} started of ${bestWeek.optimal.toFixed(1)} optimal`, value: Math.max(0, bestWeek.optimal - bestWeek.actual) }));
+    leftOnBench.push(row({ key: `bench:${cohort}:${bestWeek.season}:${bestWeek.week}`, managerIds: bestWeek.managerIds, managerName: bestWeek.managerName, context: `${bestWeek.season} · Week ${bestWeek.week} · ${stageLabel(bestWeek.stage)} · ${bestWeek.actual.toFixed(1)} started of ${bestWeek.optimal.toFixed(1)} optimal`, value: Math.max(0, bestWeek.optimal - bestWeek.actual) }));
     const high = items.reduce((best, item) => item.optimal > best.optimal ? item : best);
-    highestOptimal.push(row({ key: `optimal:${cohort}:${high.season}:${high.week}`, managerIds: high.managerIds, managerName: high.managerName, context: `${high.season} · Week ${high.week} · ${high.stage === 'regular' ? 'Regular season' : 'Playoffs'}`, value: high.optimal }));
+    highestOptimal.push(row({ key: `optimal:${cohort}:${high.season}:${high.week}`, managerIds: high.managerIds, managerName: high.managerName, context: `${high.season} · Week ${high.week} · ${stageLabel(high.stage)}`, value: high.optimal }));
   }
   return new Map([['P08', efficiency], ['P09', perfect], ['P10', discipline], ['P11', leftOnBench], ['P12', highestOptimal]]);
 }
@@ -700,7 +695,7 @@ function teamRawStatRows(weeks: TeamRawStatWeek[], stat: typeof RAW_STATS[number
       ? `${new Set(group.map((item) => item.season)).size} seasons · ${group.length} lineup weeks`
       : period === 'season'
         ? `${first.season} · ${group.length} lineup weeks`
-        : `${first.season} · Week ${first.week} · ${first.stage === 'regular' ? 'Regular season' : 'Playoffs'}`;
+        : `${first.season} · Week ${first.week} · ${stageLabel(first.stage)}`;
     return [row({
       key: `team-raw:${stat.key}:${period}:${groupKey}`,
       managerIds: first.managerIds,
@@ -735,7 +730,7 @@ function playerRawStatRows(weeks: PlayerRawStatWeek[], players: Record<string, S
       ? `${new Set(group.map((item) => item.season)).size} seasons · ${group.length} rostered weeks`
       : period === 'season'
         ? `${first.season} · ${group.length} rostered weeks`
-        : `${first.season} · Week ${first.week} · ${first.stage === 'regular' ? 'Regular season' : 'Playoffs'}`;
+        : `${first.season} · Week ${first.week} · ${stageLabel(first.stage)}`;
     return [row({
       key: `player-raw:${stat.key}:${period}:${groupKey}`,
       managerIds,
@@ -770,8 +765,7 @@ function rawStatRecords({ seasons, players, rawStats, stage }: {
     for (let week = 1; week <= season.weeklyMatchups.length; week += 1) {
       const statsForWeek = statsByWeek.get(`${season.entry.season}:${week}`);
       if (!statsForWeek) continue;
-      const currentStage: MatchupStage = week < (season.entry.playoffWeekStart ?? 15) ? 'regular' : 'playoffs';
-      for (const team of rowsForStage(season, week, stage, true)) {
+      for (const { team, stage: gameStage } of rowsForStage(season, week, stage)) {
         const managerIds = ownersByRoster.get(team.roster_id) ?? [];
         if (managerIds.length === 0) continue;
         const teamValues: RawStatValues = {};
@@ -792,7 +786,7 @@ function rawStatRecords({ seasons, players, rawStats, stage }: {
             cohort: cohortFor(managerIds),
             season: season.entry.season,
             week,
-            stage: currentStage,
+            stage: gameStage,
             values: teamValues,
           });
         }
@@ -810,7 +804,7 @@ function rawStatRecords({ seasons, players, rawStats, stage }: {
               playerId,
               season: season.entry.season,
               week,
-              stage: currentStage,
+              stage: gameStage,
               values,
             });
           }
@@ -839,11 +833,10 @@ export function calculatePlayerRecords({ seasons, players, rawStats = [], stage 
   rawStats?: PlayerRawStatObservation[];
   stage?: PlayerRecordStage;
 }): PlayerRecord[] {
-  const observations = observationsFor(seasons, players, stage, true);
-  const gameObservations = observationsFor(seasons, players, stage);
+  const observations = observationsFor(seasons, players, stage);
   const rowsById = new Map([
     ...emptyRecordRows(),
-    ...aggregatePlayers(observations, gameObservations, players),
+    ...aggregatePlayers(observations, players),
     ...positionCrownRows(positionWeeks(seasons, observations, stage)),
     ...rawStatRecords({ seasons, players, rawStats, stage }),
   ]);
@@ -865,7 +858,7 @@ function selectedChain(leagueChain: LeagueYearEntry[], timeframe: RecordBookTime
 
 export async function getPlayerRecords(leagueChain: LeagueYearEntry[], timeframe: RecordBookTimeframe, stage: PlayerRecordStage): Promise<PlayerRecordBookData> {
   const chain = selectedChain(leagueChain, timeframe);
-  const [seasons, players] = await Promise.all([loadSeasonHistory(chain), getPlayers()]);
+  const [seasons, players] = await Promise.all([loadSeasonHistory(chain, { includeLosersBracket: true }), getPlayers()]);
   const playerIds = [...new Set(seasons.flatMap((season) => season.weeklyMatchups.flatMap((week) =>
     week.flatMap((matchup) => [...(matchup.players ?? []), ...(matchup.starters ?? [])].filter((playerId) => !isEmptyStarterId(playerId))),
   )))];
