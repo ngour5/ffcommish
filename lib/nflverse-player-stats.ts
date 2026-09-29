@@ -32,7 +32,27 @@ const TEAM_COLUMNS = ['season', 'week', 'team', 'season_type', 'def_tds'];
 const ROSTER_COLUMNS = ['season', 'gsis_id', 'sleeper_id'];
 const NFLVERSE_BASE_URL = 'https://github.com/nflverse/nflverse-data/releases/download';
 const DATA_REVALIDATE_SECONDS = 86_400;
+const PLAYER_STATS_CACHE_TTL_MS = DATA_REVALIDATE_SECONDS * 1000;
+const MAX_PLAYER_STATS_CACHE_ENTRIES = 4;
 const FIRST_SUPPORTED_SEASON = 1999;
+const TEAM_CODE_ALIASES: Readonly<Record<string, string>> = {
+  LA: 'LAR',
+  STL: 'LAR',
+  SD: 'LAC',
+  JAC: 'JAX',
+  OAK: 'LV',
+  WAS: 'WSH',
+};
+
+const playerStatsCache = new Map<string, {
+  expiresAt: number;
+  promise: Promise<PlayerRawStatObservation[]>;
+}>();
+
+export function canonicalNflverseTeamCode(team: string): string {
+  const code = team.trim().toUpperCase();
+  return TEAM_CODE_ALIASES[code] ?? code;
+}
 
 function isCsvRow(value: unknown): value is CsvRow {
   return value !== null
@@ -155,7 +175,7 @@ export function parseNflversePlayerRow(row: CsvRow, season: string, playerIdByGs
 export function parseNflverseTeamRow(row: CsvRow, season: string, playerIdsByTeam: Map<string, string[]>): PlayerRawStatObservation[] {
   const period = seasonWeek(row, season);
   if (!period) return [];
-  const team = row.team?.trim().toUpperCase() ?? '';
+  const team = canonicalNflverseTeamCode(row.team ?? '');
   const playerIds = playerIdsByTeam.get(team) ?? [];
   if (playerIds.length === 0) return [];
   const defensiveTouchdowns = numberField(row, 'def_tds', period.season, period.week);
@@ -171,7 +191,7 @@ function trackedDefenseIdsByTeam(playerIds: Set<string>, players: Record<string,
   const result = new Map<string, string[]>();
   for (const playerId of playerIds) {
     const player = players[playerId];
-    const team = player?.position?.toUpperCase() === 'DEF' && typeof player.team === 'string' ? player.team.trim().toUpperCase() : '';
+    const team = player?.position?.toUpperCase() === 'DEF' && typeof player.team === 'string' ? canonicalNflverseTeamCode(player.team) : '';
     if (!team) continue;
     const teamPlayerIds = result.get(team) ?? [];
     teamPlayerIds.push(playerId);
@@ -229,15 +249,21 @@ async function loadSeasonStats({
   return result;
 }
 
-export async function getNflversePlayerStats({
-  seasons,
-  players,
-  playerIds,
-}: {
+interface NflversePlayerStatsInput {
   seasons: string[];
   players: Record<string, SleeperPlayer>;
   playerIds: string[];
-}): Promise<PlayerRawStatObservation[]> {
+}
+
+function playerStatsCacheKey({ seasons, players, playerIds }: NflversePlayerStatsInput): string {
+  const playerMetadata = [...new Set(playerIds)].sort().map((playerId) => {
+    const player = players[playerId];
+    return [playerId, player?.gsis_id ?? null, player?.position ?? null, player?.team ?? null];
+  });
+  return JSON.stringify({ seasons: [...new Set(seasons)].sort(), playerMetadata });
+}
+
+async function loadNflversePlayerStats({ seasons, players, playerIds }: NflversePlayerStatsInput): Promise<PlayerRawStatObservation[]> {
   const playerIdSet = new Set(playerIds);
   if (playerIdSet.size === 0) return [];
   const defenseIdsByTeam = trackedDefenseIdsByTeam(playerIdSet, players);
@@ -253,4 +279,30 @@ export async function getNflversePlayerStats({
     defenseIdsByTeam,
   })));
   return perSeason.flat();
+}
+
+export function getNflversePlayerStats(input: NflversePlayerStatsInput): Promise<PlayerRawStatObservation[]> {
+  if (input.playerIds.length === 0) return Promise.resolve([]);
+
+  const now = Date.now();
+  for (const [key, entry] of playerStatsCache) {
+    if (entry.expiresAt <= now) playerStatsCache.delete(key);
+  }
+
+  const key = playerStatsCacheKey(input);
+  const cached = playerStatsCache.get(key);
+  if (cached) return cached.promise;
+
+  if (playerStatsCache.size >= MAX_PLAYER_STATS_CACHE_ENTRIES) {
+    const oldestKey = playerStatsCache.keys().next().value;
+    if (oldestKey !== undefined) playerStatsCache.delete(oldestKey);
+  }
+
+  const promise = loadNflversePlayerStats(input);
+  const entry = { expiresAt: now + PLAYER_STATS_CACHE_TTL_MS, promise };
+  playerStatsCache.set(key, entry);
+  void promise.catch(() => {
+    if (playerStatsCache.get(key) === entry) playerStatsCache.delete(key);
+  });
+  return promise;
 }

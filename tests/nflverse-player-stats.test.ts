@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseNflversePlayerRow, parseNflverseTeamRow } from '../lib/nflverse-player-stats';
+import { gzipSync } from 'node:zlib';
+import {
+  canonicalNflverseTeamCode,
+  getNflversePlayerStats,
+  parseNflversePlayerRow,
+  parseNflverseTeamRow,
+} from '../lib/nflverse-player-stats';
+import type { SleeperPlayer } from '../lib/sleeper';
 
 test('maps weekly player fields through the season GSIS-to-Sleeper crosswalk', () => {
   const playerIdByGsis = new Map([['00-0033873', '4046']]);
@@ -86,4 +93,67 @@ test('maps only team defensive touchdowns to the league D/ST player', () => {
     team: 'DAL',
     def_tds: '2',
   }, '2024', new Map([['DAL', ['DEF-DAL']]])), []);
+});
+
+test('maps historical NFL team codes to current D/ST franchise codes', () => {
+  const observations = parseNflverseTeamRow({
+    season: '2018',
+    week: '4',
+    season_type: 'REG',
+    team: 'LA',
+    def_tds: '1',
+  }, '2018', new Map([['LAR', ['DEF-LAR']]]));
+
+  assert.deepEqual(observations, [{
+    playerId: 'DEF-LAR',
+    season: '2018',
+    week: 4,
+    values: { defensive_tds: 1 },
+  }]);
+  assert.deepEqual(
+    ['LA', 'STL', 'SD', 'JAC', 'OAK', 'WAS'].map(canonicalNflverseTeamCode),
+    ['LAR', 'LAR', 'LAC', 'JAX', 'LV', 'WSH'],
+  );
+});
+
+test('caches parsed weekly NFL data for repeated league record requests', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  const players: Record<string, SleeperPlayer> = {
+    p1: { player_id: 'p1', full_name: 'Player One', position: 'QB', team: 'BUF', injury_status: null, gsis_id: '00-0000001' },
+    defLAR: { player_id: 'defLAR', full_name: 'Los Angeles Rams', position: 'DEF', team: 'LAR', injury_status: null },
+  };
+  const playerStats = [
+    'player_id,season,week,season_type,passing_yards,passing_tds,passing_interceptions,rushing_yards,rushing_tds,receptions,receiving_yards,receiving_tds,fg_made,fumbles_total',
+    '00-0000001,2024,1,REG,250,2,1,0,0,0,0,0,0,0',
+  ].join('\n');
+  const teamStats = [
+    'season,week,team,season_type,def_tds',
+    '2024,1,LA,REG,1',
+  ].join('\n');
+  const rosters = [
+    'season,gsis_id,sleeper_id',
+    '2024,00-0000001,p1',
+  ].join('\n');
+  globalThis.fetch = async (input) => {
+    calls += 1;
+    const url = String(input);
+    if (url.includes('stats_player')) return new Response(gzipSync(playerStats));
+    if (url.includes('stats_team')) return new Response(gzipSync(teamStats));
+    return new Response(rosters);
+  };
+
+  try {
+    const input = { seasons: ['2024'], players, playerIds: ['p1', 'defLAR'] };
+    const firstRequest = getNflversePlayerStats(input);
+    const secondRequest = getNflversePlayerStats(input);
+    assert.strictEqual(firstRequest, secondRequest);
+
+    const [first, second] = await Promise.all([firstRequest, secondRequest]);
+    assert.equal(calls, 3);
+    assert.deepEqual(first, second);
+    assert.ok(first.some((item) => item.playerId === 'defLAR' && item.values.defensive_tds === 1));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

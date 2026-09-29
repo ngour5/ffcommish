@@ -142,8 +142,9 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
   const timeframeParam = timeframe === 'all' ? '' : `&timeframe=${timeframe}`;
   const managerParam = managerId === 'everyone' ? '' : `&manager=${encodeURIComponent(managerId)}`;
   const categoryHref = (nextCategory: 'career' | 'seasons' | 'matchups' | 'streaks' | 'players') => {
-    const stageParam = (nextCategory === 'career' || nextCategory === 'matchups' || nextCategory === 'players') && stage !== 'all' ? `&stage=${stage}` : '';
-    return `/league/${leagueId}/records?rootLeagueId=${encodeURIComponent(rootLeagueId)}${timeframeParam}${managerParam}${stageParam}&category=${nextCategory}`;
+    const stageParam = stage === 'all' ? '' : `&stage=${stage}`;
+    const positionParam = position === 'all' ? '' : `&position=${encodeURIComponent(position)}`;
+    return `/league/${leagueId}/records?rootLeagueId=${encodeURIComponent(rootLeagueId)}${timeframeParam}${managerParam}${stageParam}${positionParam}&category=${nextCategory}`;
   };
   const categoryConfig = {
     career: { label: 'career', groups: ['Winning', 'Scoring', 'Playoffs', 'Hardware', 'Luck & Schedule'] },
