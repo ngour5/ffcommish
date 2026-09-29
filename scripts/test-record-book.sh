@@ -16,9 +16,15 @@ trap 'rm -rf "$test_output"' EXIT INT TERM
   node_modules/next/types/global.d.ts \
   tests/season-records.test.ts \
   tests/matchup-records.test.ts \
-  tests/streak-records.test.ts
+  tests/streak-records.test.ts \
+  tests/player-records.test.ts \
+  tests/nflverse-player-stats.test.ts \
+  tests/sleeper.test.ts
 
-node --test \
+NODE_PATH="$PWD/node_modules" node --test \
   "$test_output/tests/season-records.test.js" \
   "$test_output/tests/matchup-records.test.js" \
-  "$test_output/tests/streak-records.test.js"
+  "$test_output/tests/streak-records.test.js" \
+  "$test_output/tests/player-records.test.js" \
+  "$test_output/tests/nflverse-player-stats.test.js" \
+  "$test_output/tests/sleeper.test.js"
