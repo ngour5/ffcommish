@@ -184,7 +184,7 @@ test('calculates all 20 front-office records from completed transactions and dra
   assert.equal(records.length, 20);
   assert.equal(findRecord(records, 'Most Trades').rows[0].value, 1);
   assert.equal(findRecord(records, 'Most Roster Moves').rows[0].managerName, 'Manager A');
-  assert.equal(findRecord(records, 'Most Roster Moves').rows[0].value, 7);
+  assert.equal(findRecord(records, 'Most Roster Moves').rows[0].value, 3);
   assert.equal(findRecord(records, 'Most Frequent Trade Partners').rows[0].managerIds.includes('manager-a'), true);
   assert.equal(findRecord(records, 'Career Trade Value').rows.find((row) => row.managerIds.includes('manager-a'))?.value, -36);
   assert.equal(findRecord(records, 'Biggest Trade Heist').rows[0].managerIds[0], 'manager-b');
@@ -204,10 +204,10 @@ test('calculates all 20 front-office records from completed transactions and dra
   assert.equal(findRecord(records, 'Highest FAAB Bid').rows[0].subjectLabel, 'Bad Pickup');
   assert.equal(findRecord(records, 'Best FAAB Acquisition').rows[0].managerName, 'Manager A');
   assert.equal(findRecord(records, 'Best FAAB Acquisition').rows[0].subjectLabel, 'Good Pickup');
-  assert.equal(findRecord(records, 'Best FAAB Acquisition').rows[0].value, 12);
+  assert.equal(findRecord(records, 'Best FAAB Acquisition').rows[0].value, 7);
   assert.equal(findRecord(records, 'Worst FAAB Acquisition').rows[0].managerName, 'Manager C');
   assert.equal(findRecord(records, 'Worst FAAB Acquisition').rows[0].subjectLabel, 'Bad Pickup');
-  assert.equal(findRecord(records, 'Worst FAAB Acquisition').rows[0].value, 0);
+  assert.equal(findRecord(records, 'Worst FAAB Acquisition').rows[0].value, -10);
   assert.equal(findRecord(records, 'FAAB Return on Investment').rows.find((row) => row.managerIds.includes('manager-a'))?.value, 2.4);
   assert.equal(findRecord(records, 'FAAB Return on Investment').rows.some((row) => row.managerIds.includes('manager-d')), false);
   assert.equal(findRecord(records, 'Greatest Draft Pick').rows[0].managerName, 'Manager A');

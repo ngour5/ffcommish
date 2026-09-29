@@ -102,7 +102,7 @@ interface DraftPickValue {
 
 const definitions: RecordDefinition[] = [
   { id: 'F01', group: 'Activity', title: 'Most Trades', description: 'Most completed trade transactions by roster managers in the selected history.', format: 'count', direction: 'high' },
-  { id: 'F02', group: 'Activity', title: 'Most Roster Moves', description: 'Adds and drops count as one move each. A completed trade adds one move for each participating roster.', format: 'count', direction: 'high' },
+  { id: 'F02', group: 'Activity', title: 'Most Roster Moves', description: 'Adds, drops, waivers, and trades. Each completed transaction counts once per affected roster.', format: 'count', direction: 'high' },
   { id: 'F03', group: 'Trades', title: 'Most Frequent Trade Partners', description: 'Manager pairs who completed the most trades together.', format: 'count', direction: 'high' },
   { id: 'F04', group: 'Trades', title: 'Career Trade Value', description: 'Net started fantasy points from traded players, plus realized fantasy points from traded picks once their draft has completed.', format: 'signed-points', direction: 'high' },
   { id: 'F05', group: 'Trades', title: 'Biggest Trade Heist', description: 'The most positive net realized fantasy points from players and picks received in one completed trade.', format: 'points', direction: 'high' },
@@ -111,8 +111,8 @@ const definitions: RecordDefinition[] = [
   { id: 'F08', group: 'Waivers & FAAB', title: 'Greatest Pickup', description: 'The most started fantasy points from one completed waiver or free-agent pickup after the claim week.', format: 'points', direction: 'high' },
   { id: 'F09', group: 'Waivers & FAAB', title: 'The Ones That Got Away', description: 'The largest negative started-point total produced by a dropped player for another league roster after the drop week.', format: 'signed-points', direction: 'low' },
   { id: 'F10', group: 'Waivers & FAAB', title: 'Highest FAAB Bid', description: 'The largest successful FAAB bid recorded on a completed waiver claim.', format: 'currency', direction: 'high' },
-  { id: 'F11', group: 'Waivers & FAAB', title: 'Best FAAB Acquisition', description: 'The paid waiver pickup with the most started fantasy points after the claim week.', format: 'points', direction: 'high' },
-  { id: 'F12', group: 'Waivers & FAAB', title: 'Worst FAAB Acquisition', description: 'The paid waiver pickup with the fewest started fantasy points after the claim week.', format: 'points', direction: 'low' },
+  { id: 'F11', group: 'Waivers & FAAB', title: 'Best FAAB Acquisition', description: 'The paid waiver pickup with the most started fantasy points after the claim week, minus its bid.', format: 'signed-points', direction: 'high' },
+  { id: 'F12', group: 'Waivers & FAAB', title: 'Worst FAAB Acquisition', description: 'The paid waiver pickup with the fewest started fantasy points after the claim week, minus its bid.', format: 'signed-points', direction: 'low' },
   { id: 'F13', group: 'Waivers & FAAB', title: 'FAAB Return on Investment', description: 'Started fantasy points from paid waiver claims divided by FAAB spent. Zero-dollar bids are excluded.', format: 'ratio', direction: 'high' },
   { id: 'F14', group: 'Draft', title: 'Greatest Draft Pick', description: 'The largest signed difference between one non-keeper pick and the historical average for the same round and draft slot in other completed league drafts.', format: 'signed-points', direction: 'high' },
   { id: 'F15', group: 'Draft', title: 'Biggest Draft Bust', description: 'The most negative difference between one non-keeper pick and the historical average for the same round and draft slot in other completed league drafts.', format: 'signed-points', direction: 'low' },
@@ -295,10 +295,8 @@ function addActivityAndTradeRows({
     const rosterIds = actionRosterIds(transaction);
     for (const rosterId of rosterIds) {
       const owners = lookup.ownersByRoster.get(rosterId) ?? [];
-      const addCount = Object.values(transaction.adds ?? {}).filter((id) => id === rosterId).length;
-      const dropCount = Object.values(transaction.drops ?? {}).filter((id) => id === rosterId).length;
       for (const managerId of owners) {
-        addValue(movesByManager, managerId, addCount + dropCount + Number(transaction.type === 'trade'));
+        addValue(movesByManager, managerId, 1);
         if (transaction.type === 'trade') addValue(tradesByManager, managerId, 1);
       }
     }
@@ -402,7 +400,7 @@ function addActivityAndTradeRows({
   for (const [managerId, value] of movesByManager) {
     if (value === 0) continue;
     const name = [...lookupBySeason.values()].map(({ names }) => names.get(managerId)).find(Boolean) ?? managerId;
-    rowsById.get('F02')?.push(recordRow({ key: managerId, managerIds: [managerId], managerName: name, context: `${value} completed roster actions`, value }));
+    rowsById.get('F02')?.push(recordRow({ key: managerId, managerIds: [managerId], managerName: name, context: `${value} completed moves`, value }));
   }
   for (const [key, partner] of partners) {
     rowsById.get('F03')?.push(recordRow({
@@ -589,7 +587,7 @@ function addWaiverRows({
     managerName: acquisition.managerName,
     subjectLabel: playerLabel(acquisition.playerId, players),
     context: `${acquisition.event.season.entry.season} · Week ${acquisition.event.week} · claimed by ${acquisition.managerName} · $${acquisition.bid}`,
-    value: acquisition.value,
+    value: acquisition.value - (acquisition.bid ?? 0),
   })));
   rowsById.set('F12', [...(rowsById.get('F11') ?? [])]);
   for (const [managerId, total] of faabReturns) {
