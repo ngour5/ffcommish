@@ -103,7 +103,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
   const timeframeParam = timeframe === 'all' ? '' : `&timeframe=${timeframe}`;
   const managerParam = managerId === 'everyone' ? '' : `&manager=${encodeURIComponent(managerId)}`;
   const categoryHref = (nextCategory: 'career' | 'seasons' | 'matchups') => {
-    const stageParam = nextCategory !== 'seasons' && stage !== 'all' ? `&stage=${stage}` : '';
+    const stageParam = stage !== 'all' ? `&stage=${stage}` : '';
     return `/league/${leagueId}/records?rootLeagueId=${encodeURIComponent(rootLeagueId)}${timeframeParam}${managerParam}${stageParam}&category=${nextCategory}`;
   };
   const groupNames = category === 'seasons'
