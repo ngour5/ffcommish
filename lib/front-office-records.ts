@@ -1,4 +1,5 @@
 import {
+  getDraft,
   getDraftPicks,
   getLeagueDrafts,
   getLeagueTransactions,
@@ -103,9 +104,9 @@ const definitions: RecordDefinition[] = [
   { id: 'F01', group: 'Activity', title: 'Most Trades', description: 'Most completed trade transactions by roster managers in the selected history.', format: 'count', direction: 'high' },
   { id: 'F02', group: 'Activity', title: 'Most Roster Moves', description: 'Adds and drops count as one move each. A completed trade adds one move for each participating roster.', format: 'count', direction: 'high' },
   { id: 'F03', group: 'Trades', title: 'Most Frequent Trade Partners', description: 'Manager pairs who completed the most trades together.', format: 'count', direction: 'high' },
-  { id: 'F04', group: 'Trades', title: 'Career Trade Value', description: 'Net started fantasy points from players received and sent in completed trades, measured after each trade until the next roster drop.', format: 'signed-points', direction: 'high' },
-  { id: 'F05', group: 'Trades', title: 'Biggest Trade Heist', description: 'The most positive net started fantasy points from one side of a completed player trade.', format: 'points', direction: 'high' },
-  { id: 'F06', group: 'Trades', title: 'Costliest Trade Side', description: 'The largest negative net started fantasy points from one side of a completed player trade.', format: 'points', direction: 'high' },
+  { id: 'F04', group: 'Trades', title: 'Career Trade Value', description: 'Net started fantasy points from traded players, plus realized fantasy points from traded picks once their draft has completed.', format: 'signed-points', direction: 'high' },
+  { id: 'F05', group: 'Trades', title: 'Biggest Trade Heist', description: 'The most positive net realized fantasy points from players and picks received in one completed trade.', format: 'points', direction: 'high' },
+  { id: 'F06', group: 'Trades', title: 'Costliest Trade Side', description: 'The largest negative net realized fantasy points from players and picks sent in one completed trade.', format: 'points', direction: 'high' },
   { id: 'F07', group: 'Waivers & FAAB', title: 'Career Waiver Value', description: 'Started fantasy points from waiver and free-agent pickups, counted while each player remained on the acquiring roster.', format: 'points', direction: 'high' },
   { id: 'F08', group: 'Waivers & FAAB', title: 'Greatest Pickup', description: 'The most started fantasy points from one completed waiver or free-agent pickup after the claim week.', format: 'points', direction: 'high' },
   { id: 'F09', group: 'Waivers & FAAB', title: 'The Ones That Got Away', description: 'The largest negative started-point total produced by a dropped player for another league roster after the drop week.', format: 'signed-points', direction: 'low' },
@@ -266,12 +267,16 @@ function addActivityAndTradeRows({
   lookupBySeason,
   observations,
   players,
+  drafts,
+  draftValues,
 }: {
   rowsById: Map<string, FrontOfficeRecordRow[]>;
   events: FrontOfficeTransactionEvent[];
   lookupBySeason: Map<string, SeasonManagerData>;
   observations: PlayerObservation[];
   players: Record<string, SleeperPlayer>;
+  drafts: FrontOfficeDraftData[];
+  draftValues: DraftPickValue[];
 }): void {
   const tradesByManager = new Map<string, number>();
   const movesByManager = new Map<string, number>();
@@ -281,6 +286,7 @@ function addActivityAndTradeRows({
   const costliest: FrontOfficeRecordRow[] = [];
   const observationByKey = observationIndex(observations);
   const finished = completedTransactions(events);
+  const pickPointsByOriginalSlot = draftPickOutcomeIndex(drafts, draftValues);
 
   for (const event of finished) {
     const { transaction, season } = event;
@@ -325,7 +331,9 @@ function addActivityAndTradeRows({
     for (const rosterId of tradeRosterIds) {
       const received = Object.entries(adds).filter(([, receivingRoster]) => receivingRoster === rosterId);
       const sent = Object.entries(drops).filter(([, formerRoster]) => formerRoster === rosterId);
-      if (received.length + sent.length === 0) continue;
+      const receivedPicks = transaction.draft_picks.filter((pick) => pick.owner_id === rosterId);
+      const sentPicks = transaction.draft_picks.filter((pick) => pick.previous_owner_id === rosterId);
+      if (received.length + sent.length + receivedPicks.length + sentPicks.length === 0) continue;
       const receivedValues = received.map(([playerId]) => pointsHeldAfterTransaction({
         event,
         playerId,
@@ -343,9 +351,15 @@ function addActivityAndTradeRows({
           observations: observationByKey,
         });
       });
-      if ([...receivedValues, ...sentValues].some((value) => value === null)) continue;
-      const receivedPoints = receivedValues.reduce<number>((sum, value) => sum + (value ?? 0), 0);
-      const sentPoints = sentValues.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+      const receivedPickValues = receivedPicks.map((pick) => pickPointsByOriginalSlot.get(
+        `${pick.season}:${pick.round}:${pick.roster_id}`,
+      ) ?? null);
+      const sentPickValues = sentPicks.map((pick) => pickPointsByOriginalSlot.get(
+        `${pick.season}:${pick.round}:${pick.roster_id}`,
+      ) ?? null);
+      if ([...receivedValues, ...sentValues, ...receivedPickValues, ...sentPickValues].some((value) => value === null)) continue;
+      const receivedPoints = [...receivedValues, ...receivedPickValues].reduce<number>((sum, value) => sum + (value ?? 0), 0);
+      const sentPoints = [...sentValues, ...sentPickValues].reduce<number>((sum, value) => sum + (value ?? 0), 0);
       const net = receivedPoints - sentPoints;
       const managerIds = lookup.ownersByRoster.get(rosterId) ?? [];
       if (managerIds.length === 0) continue;
@@ -355,8 +369,15 @@ function addActivityAndTradeRows({
       tradeTotal.value += net;
       tradeTotal.trades += 1;
       tradeTotals.set(cohort, tradeTotal);
-      const receivedNames = received.map(([playerId]) => playerLabel(playerId, players));
-      const context = `${season.entry.season} · Week ${event.week} · received ${receivedPoints.toFixed(1)} pts · sent ${sentPoints.toFixed(1)} pts${receivedNames.length > 0 ? ` · ${receivedNames.join(', ')}` : ''}`;
+      const receivedAssets = [
+        ...received.map(([playerId]) => playerLabel(playerId, players)),
+        ...receivedPicks.map((pick) => `${pick.season} Round ${pick.round} pick`),
+      ];
+      const sentAssets = [
+        ...sent.map(([playerId]) => playerLabel(playerId, players)),
+        ...sentPicks.map((pick) => `${pick.season} Round ${pick.round} pick`),
+      ];
+      const context = `${season.entry.season} · Week ${event.week} · received ${receivedPoints.toFixed(1)} pts · sent ${sentPoints.toFixed(1)} pts${receivedAssets.length > 0 ? ` · received ${receivedAssets.join(', ')}` : ''}${sentAssets.length > 0 ? ` · sent ${sentAssets.join(', ')}` : ''}`;
       if (net > 0) heists.push(recordRow({
         key: `${transaction.transaction_id}:${rosterId}`,
         managerIds,
@@ -407,6 +428,25 @@ function addActivityAndTradeRows({
 
 function playerLabel(playerId: string, players: Record<string, SleeperPlayer>): string {
   return players[playerId]?.full_name?.trim() || playerId;
+}
+
+function draftPickOutcomeIndex(
+  drafts: FrontOfficeDraftData[],
+  values: DraftPickValue[],
+): Map<string, number> {
+  const draftsById = new Map(drafts.map(({ draft }) => [draft.draft_id, draft]));
+  const outcomes = new Map<string, number[]>();
+  for (const pick of values) {
+    if (pick.round === null || pick.draftSlot === null) continue;
+    const draft = draftsById.get(pick.draftId);
+    const originalRosterId = draft?.slot_to_roster_id?.[String(pick.draftSlot)];
+    if (originalRosterId === undefined) continue;
+    const key = `${pick.season.entry.season}:${pick.round}:${originalRosterId}`;
+    const candidates = outcomes.get(key) ?? [];
+    candidates.push(pick.points);
+    outcomes.set(key, candidates);
+  }
+  return new Map([...outcomes].flatMap(([key, candidates]) => candidates.length === 1 ? [[key, candidates[0]] as const] : []));
 }
 
 function addWaiverRows({
@@ -625,18 +665,13 @@ function draftPickValues({
 
 function addDraftRows({
   rowsById,
-  drafts,
-  observations,
+  picks,
   lookupBySeason,
-  players,
 }: {
   rowsById: Map<string, FrontOfficeRecordRow[]>;
-  drafts: FrontOfficeDraftData[];
-  observations: PlayerObservation[];
+  picks: DraftPickValue[];
   lookupBySeason: Map<string, SeasonManagerData>;
-  players: Record<string, SleeperPlayer>;
 }): void {
-  const picks = draftPickValues({ drafts, observations, lookupBySeason, players });
   const bySlot = new Map<string, DraftPickValue[]>();
   for (const pick of picks.filter((item) => item.keeper !== true && item.round !== null && item.draftSlot !== null)) {
     const key = `${pick.round}:${pick.draftSlot}`;
@@ -763,12 +798,20 @@ export function calculateFrontOfficeRecords(input: FrontOfficeInputs): FrontOffi
   const rowsById = emptyRows();
   const observations = getPlayerObservations({ seasons: input.seasons, players: input.players, includeConsolation: true });
   const lookupBySeason = managerData(input.seasons);
+  const draftValues = draftPickValues({
+    drafts: input.drafts,
+    observations,
+    lookupBySeason,
+    players: input.players,
+  });
   addActivityAndTradeRows({
     rowsById,
     events: input.transactions,
     lookupBySeason,
     observations,
     players: input.players,
+    drafts: input.drafts,
+    draftValues,
   });
   addWaiverRows({
     rowsById,
@@ -779,10 +822,8 @@ export function calculateFrontOfficeRecords(input: FrontOfficeInputs): FrontOffi
   });
   addDraftRows({
     rowsById,
-    drafts: input.drafts,
-    observations,
+    picks: draftValues,
     lookupBySeason,
-    players: input.players,
   });
 
   return definitions.map((definition) => {
@@ -813,11 +854,13 @@ async function loadFrontOfficeSeason({ season, entry }: { season: SeasonData; en
     transaction,
   })));
   const completedDrafts = drafts.filter((draft) => draft.status === 'complete');
-  const draftPicks = await Promise.all(completedDrafts.map(async (draft) => ({
-    season,
-    draft,
-    picks: await getDraftPicks(draft.draft_id, options),
-  })));
+  const draftPicks = await Promise.all(completedDrafts.map(async (draft) => {
+    const [draftDetails, picks] = await Promise.all([
+      draft.slot_to_roster_id === null ? getDraft(draft.draft_id, options) : Promise.resolve(draft),
+      getDraftPicks(draft.draft_id, options),
+    ]);
+    return { season, draft: draftDetails, picks };
+  }));
   return { transactions, drafts: draftPicks };
 }
 

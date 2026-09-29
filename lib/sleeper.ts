@@ -35,6 +35,27 @@ function optionalNullableNumber(value: unknown, context: string): number | null 
   return value;
 }
 
+function requiredNumber(record: Record<string, unknown>, key: string, context: string): number {
+  const value = record[key];
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new Error(`Invalid Sleeper ${context}: ${key} must be a finite number`);
+  }
+  return value;
+}
+
+function optionalNumberMap(value: unknown, context: string): Record<string, number> | null {
+  if (value === undefined || value === null) return null;
+  if (!isRecord(value)) throw new Error(`Invalid Sleeper ${context}: expected a slot-to-roster map`);
+  const result: Record<string, number> = {};
+  for (const [slot, rosterId] of Object.entries(value)) {
+    if (!/^\d+$/.test(slot) || typeof rosterId !== 'number' || !Number.isFinite(rosterId)) {
+      throw new Error(`Invalid Sleeper ${context}: slots and roster IDs must be numeric`);
+    }
+    result[slot] = rosterId;
+  }
+  return result;
+}
+
 function optionalPlayerRosterMap(value: unknown, context: string): Record<string, number> | undefined {
   if (value === undefined || value === null) return undefined;
   if (!isRecord(value)) throw new Error(`Invalid Sleeper ${context}: expected a player-to-roster map`);
@@ -61,6 +82,17 @@ function numberList(value: unknown, context: string): number[] {
   return result;
 }
 
+function parseTradedDraftPick(value: unknown): SleeperTradedDraftPick {
+  if (!isRecord(value)) throw new Error('Invalid Sleeper traded draft pick: expected an object');
+  return {
+    season: requiredString(value, 'season', 'traded draft pick'),
+    round: requiredNumber(value, 'round', 'traded draft pick'),
+    roster_id: requiredNumber(value, 'roster_id', 'traded draft pick'),
+    previous_owner_id: requiredNumber(value, 'previous_owner_id', 'traded draft pick'),
+    owner_id: requiredNumber(value, 'owner_id', 'traded draft pick'),
+  };
+}
+
 function parseTransaction(value: unknown): SleeperTransaction {
   if (!isRecord(value)) throw new Error('Invalid Sleeper transaction: expected an object');
   const type = requiredString(value, 'type', 'transaction');
@@ -81,6 +113,9 @@ function parseTransaction(value: unknown): SleeperTransaction {
     roster_ids: rosterIds,
     adds: optionalPlayerRosterMap(value.adds, 'transaction adds'),
     drops: optionalPlayerRosterMap(value.drops, 'transaction drops'),
+    draft_picks: value.draft_picks === undefined || value.draft_picks === null
+      ? []
+      : parseList(value.draft_picks, 'transaction draft picks', parseTradedDraftPick),
     settings,
   };
 }
@@ -91,6 +126,7 @@ function parseDraft(value: unknown): SleeperDraft {
     draft_id: requiredString(value, 'draft_id', 'draft'),
     season: requiredString(value, 'season', 'draft'),
     status: requiredString(value, 'status', 'draft'),
+    slot_to_roster_id: optionalNumberMap(value.slot_to_roster_id, 'draft slot_to_roster_id'),
   };
 }
 
@@ -130,6 +166,11 @@ export async function getLeagueDrafts(leagueId: string, options?: { revalidate?:
 export async function getDraftPicks(draftId: string, options?: { revalidate?: number }) {
   const value = await sleeperFetch<unknown>(`/draft/${encodeURIComponent(draftId)}/picks`, options);
   return parseList(value, 'draft picks', parseDraftPick);
+}
+
+export async function getDraft(draftId: string, options?: { revalidate?: number }) {
+  const value = await sleeperFetch<unknown>(`/draft/${encodeURIComponent(draftId)}`, options);
+  return parseDraft(value);
 }
 
 export function getUser(username: string) {
@@ -196,13 +237,23 @@ export interface SleeperTransaction {
   roster_ids: number[];
   adds?: Record<string, number>;
   drops?: Record<string, number>;
+  draft_picks: SleeperTradedDraftPick[];
   settings?: { waiver_bid?: number | null };
+}
+
+export interface SleeperTradedDraftPick {
+  season: string;
+  round: number;
+  roster_id: number;
+  previous_owner_id: number;
+  owner_id: number;
 }
 
 export interface SleeperDraft {
   draft_id: string;
   season: string;
   status: string;
+  slot_to_roster_id: Record<string, number> | null;
 }
 
 export interface SleeperDraftPick {

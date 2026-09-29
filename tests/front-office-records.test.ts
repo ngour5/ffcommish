@@ -6,6 +6,7 @@ import {
 } from '../lib/front-office-records';
 import type { SeasonData } from '../lib/season-data';
 import type { SleeperDraft, SleeperDraftPick, SleeperPlayer, SleeperTransaction } from '../lib/sleeper';
+import { getDraft, getLeagueTransactions } from '../lib/sleeper';
 
 function matchup(rosterId: number, points: Record<string, number>) {
   const players = Object.keys(points);
@@ -55,6 +56,7 @@ function transaction({
   adds,
   drops,
   bid,
+  draftPicks = [],
 }: {
   id: string;
   type: SleeperTransaction['type'];
@@ -63,6 +65,7 @@ function transaction({
   adds?: Record<string, number>;
   drops?: Record<string, number>;
   bid?: number;
+  draftPicks?: SleeperTransaction['draft_picks'];
 }): SleeperTransaction {
   return {
     transaction_id: id,
@@ -71,6 +74,7 @@ function transaction({
     roster_ids: rosterIds,
     adds,
     drops,
+    draft_picks: draftPicks,
     settings: bid === undefined ? undefined : { waiver_bid: bid },
   };
 }
@@ -150,7 +154,7 @@ test('calculates all 20 front-office records from completed transactions and dra
   const drafts = [
     {
       season: season2022,
-      draft: { draft_id: 'draft-2022', season: '2022', status: 'complete' } satisfies SleeperDraft,
+      draft: { draft_id: 'draft-2022', season: '2022', status: 'complete', slot_to_roster_id: { '1': 1, '3': 3 } } satisfies SleeperDraft,
       picks: [
         draftPick({ playerId: 'draft-qb-22', rosterId: 1, round: 1, slot: 1, pickNo: 1 }),
         draftPick({ playerId: 'draft-slot-five', rosterId: 1, round: 5, slot: 3, pickNo: 19 }),
@@ -158,7 +162,7 @@ test('calculates all 20 front-office records from completed transactions and dra
     },
     {
       season: season2023,
-      draft: { draft_id: 'draft-2023', season: '2023', status: 'complete' } satisfies SleeperDraft,
+      draft: { draft_id: 'draft-2023', season: '2023', status: 'complete', slot_to_roster_id: { '1': 1, '3': 3 } } satisfies SleeperDraft,
       picks: [
         draftPick({ playerId: 'draft-qb-23', rosterId: 2, round: 1, slot: 1, pickNo: 1 }),
         draftPick({ playerId: 'draft-keeper', rosterId: 3, round: 5, slot: 3, pickNo: 19, keeper: true }),
@@ -166,7 +170,7 @@ test('calculates all 20 front-office records from completed transactions and dra
     },
     {
       season: season2023,
-      draft: { draft_id: 'draft-paused', season: '2023', status: 'paused' } satisfies SleeperDraft,
+      draft: { draft_id: 'draft-paused', season: '2023', status: 'paused', slot_to_roster_id: null } satisfies SleeperDraft,
       picks: [draftPick({ playerId: 'draft-qb-23', rosterId: 1, round: 1, slot: 1, pickNo: 1 })],
     },
   ];
@@ -233,7 +237,7 @@ test('keeps unsupported and unfinished source rows empty and ignores same-week p
     }],
     drafts: [{
       season: currentSeason,
-      draft: { draft_id: 'incomplete-draft', season: '2023', status: 'complete' },
+      draft: { draft_id: 'incomplete-draft', season: '2023', status: 'complete', slot_to_roster_id: null },
       picks: [draftPick({ playerId: 'waiver-good', rosterId: 1, round: 1, slot: 1, pickNo: 1, keeper: true })],
     }],
     players,
@@ -262,6 +266,93 @@ test('counts pick-only trades as activity but leaves player-value records empty'
   assert.equal(findRecord(records, 'Career Trade Value').rows.length, 0);
   assert.equal(findRecord(records, 'Biggest Trade Heist').rows.length, 0);
   assert.equal(findRecord(records, 'Costliest Trade Side').rows.length, 0);
+});
+
+test('scores traded picks after their original draft slot has a completed result', () => {
+  const tradeSeason = season('2022', [week({})]);
+  const draftSeason = season('2023', [week({ 2: { 'draft-qb-23': 10 } })]);
+  const records = calculateFrontOfficeRecords({
+    seasons: [tradeSeason, draftSeason],
+    transactions: [{
+      season: tradeSeason,
+      week: 1,
+      transaction: transaction({
+        id: 'future-pick-trade',
+        type: 'trade',
+        rosterIds: [1, 2],
+        draftPicks: [{
+          season: '2023',
+          round: 1,
+          roster_id: 1,
+          previous_owner_id: 1,
+          owner_id: 2,
+        }],
+      }),
+    }],
+    drafts: [{
+      season: draftSeason,
+      draft: {
+        draft_id: 'draft-2023',
+        season: '2023',
+        status: 'complete',
+        slot_to_roster_id: { '1': 1 },
+      },
+      picks: [draftPick({ playerId: 'draft-qb-23', rosterId: 2, round: 1, slot: 1, pickNo: 1 })],
+    }],
+    players,
+  });
+
+  assert.equal(findRecord(records, 'Career Trade Value').rows.find((row) => row.managerIds.includes('manager-a'))?.value, -10);
+  assert.equal(findRecord(records, 'Career Trade Value').rows.find((row) => row.managerIds.includes('manager-b'))?.value, 10);
+  assert.equal(findRecord(records, 'Biggest Trade Heist').rows[0].value, 10);
+  assert.equal(findRecord(records, 'Biggest Trade Heist').rows[0].managerName, 'Manager B');
+  assert.equal(findRecord(records, 'Biggest Trade Heist').rows[0].context.includes('2023 Round 1 pick'), true);
+  assert.equal(findRecord(records, 'Costliest Trade Side').rows[0].managerName, 'Manager A');
+});
+
+test('parses Sleeper traded-pick owners and original draft-slot maps', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input) => {
+    const url = String(input);
+    const payload = url.endsWith('/transactions/1')
+      ? [{
+        transaction_id: 'pick-trade',
+        type: 'trade',
+        status: 'complete',
+        roster_ids: [1, 2],
+        draft_picks: [{
+          season: '2023',
+          round: 1,
+          roster_id: 1,
+          previous_owner_id: 1,
+          owner_id: 2,
+        }],
+      }]
+      : {
+        draft_id: 'draft-2023',
+        season: '2023',
+        status: 'complete',
+        slot_to_roster_id: { '1': 1, '2': 2 },
+      };
+    return new Response(JSON.stringify(payload), { status: 200 });
+  }) as typeof fetch;
+
+  try {
+    const [transactions, draft] = await Promise.all([
+      getLeagueTransactions('league-2022', 1),
+      getDraft('draft-2023'),
+    ]);
+    assert.deepEqual(transactions[0].draft_picks, [{
+      season: '2023',
+      round: 1,
+      roster_id: 1,
+      previous_owner_id: 1,
+      owner_id: 2,
+    }]);
+    assert.deepEqual(draft.slot_to_roster_id, { '1': 1, '2': 2 });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test('returns all front-office records with empty rows when source history is absent', () => {
