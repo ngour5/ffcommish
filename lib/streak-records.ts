@@ -37,6 +37,7 @@ interface WeeklyResult {
   managerName: string;
   season: string;
   week: number;
+  lastRegularWeek: number;
   points: number;
   result: Result;
   rank: number;
@@ -61,22 +62,22 @@ interface Run<T> {
 }
 
 const definitions: Omit<StreakRecord, 'rows'>[] = [
-  { id: 'ST01', group: 'Weekly Streaks', title: 'Longest Win Streak', description: 'Most consecutive regular-season matchup wins in one season. Ties, missing weeks, and season boundaries break the run.', format: 'count' },
-  { id: 'ST02', group: 'Weekly Streaks', title: 'Longest Losing Skid', description: 'Most consecutive regular-season matchup losses in one season. Ties, missing weeks, and season boundaries break the run.', format: 'count' },
-  { id: 'ST03', group: 'Weekly Streaks', title: 'High-Score Streak', description: 'Most consecutive completed regular-season weeks tied for or leading the league in scoring.', format: 'count' },
-  { id: 'ST04', group: 'Weekly Streaks', title: 'Top-Three Streak', description: 'Most consecutive completed regular-season weeks ranked in the top three by score. Tied scores share a rank.', format: 'count' },
-  { id: 'ST05', group: 'Weekly Streaks', title: 'Top-Half Streak', description: 'Most consecutive completed regular-season weeks ranked in the top half by score. Tied scores share a rank.', format: 'count' },
-  { id: 'ST06', group: 'Droughts', title: 'High-Score Drought', description: 'Most consecutive completed regular-season weeks without tying or leading the league in scoring.', format: 'count' },
-  { id: 'ST07', group: 'Droughts', title: 'Top-Half Drought', description: 'Most consecutive completed regular-season weeks outside the top half by score.', format: 'count' },
-  { id: 'ST08', group: 'Season Streaks', title: 'Winning-Season Streak', description: 'Most consecutive completed seasons with a regular-season winning record. Ties count as half a win.', format: 'count' },
-  { id: 'ST09', group: 'Season Streaks', title: 'Playoff Appearance Streak', description: 'Most consecutive completed seasons with a winners-bracket appearance. Seasons without a completed final are unknown.', format: 'count' },
-  { id: 'ST10', group: 'Droughts', title: 'Playoff Drought', description: 'Most consecutive completed seasons without a playoff appearance, using seasons with a completed winners-bracket final.', format: 'count' },
-  { id: 'ST11', group: 'Season Streaks', title: 'Championship Appearance Streak', description: 'Most consecutive completed seasons reaching the winners-bracket final.', format: 'count' },
-  { id: 'ST12', group: 'Droughts', title: 'Championship Drought', description: 'Most consecutive completed seasons without a championship appearance, using seasons with a completed final.', format: 'count' },
-  { id: 'ST13', group: 'Season Streaks', title: 'Championship Streak', description: 'Most consecutive completed seasons won. Only a completed winners-bracket final establishes a champion.', format: 'count' },
-  { id: 'ST14', group: 'Milestone Wall', title: 'Win Milestones', description: 'Every 10 regular-season matchup wins, reached during the selected history.', format: 'count' },
-  { id: 'ST15', group: 'Milestone Wall', title: 'Points Milestones', description: 'Every 2,500 regular-season fantasy points, reached during the selected history.', format: 'points' },
-  { id: 'ST16', group: 'Milestone Wall', title: 'High-Score Milestones', description: 'Every five regular-season weeks tied for or leading the league in scoring.', format: 'count' },
+  { id: 'ST01', group: 'Weekly Streaks', title: 'Longest Win Streak', description: 'Consecutive regular-season victories.', format: 'count' },
+  { id: 'ST02', group: 'Weekly Streaks', title: 'Longest Losing Skid', description: 'Consecutive regular-season losses.', format: 'count' },
+  { id: 'ST03', group: 'Weekly Streaks', title: 'High-Score Streak', description: "Consecutive weeks as the league's top scorer.", format: 'count' },
+  { id: 'ST04', group: 'Weekly Streaks', title: 'Top-Three Streak', description: 'Consecutive weeks finishing among the top three scores.', format: 'count' },
+  { id: 'ST05', group: 'Weekly Streaks', title: 'Top-Half Streak', description: "Consecutive weeks above the league's halfway line.", format: 'count' },
+  { id: 'ST06', group: 'Droughts', title: 'High-Score Drought', description: 'Longest run without leading the league in weekly scoring.', format: 'count' },
+  { id: 'ST07', group: 'Droughts', title: 'Top-Half Drought', description: 'Longest run without a top-half weekly finish.', format: 'count' },
+  { id: 'ST08', group: 'Season Streaks', title: 'Winning-Season Streak', description: 'Consecutive managed seasons above .500.', format: 'count' },
+  { id: 'ST09', group: 'Season Streaks', title: 'Playoff Appearance Streak', description: 'Consecutive managed seasons reaching the winners bracket.', format: 'count' },
+  { id: 'ST10', group: 'Droughts', title: 'Playoff Drought', description: 'Consecutive managed seasons missing the winners bracket.', format: 'count' },
+  { id: 'ST11', group: 'Season Streaks', title: 'Championship Appearance Streak', description: 'Consecutive trips to the title game.', format: 'count' },
+  { id: 'ST12', group: 'Droughts', title: 'Championship Drought', description: 'Consecutive managed seasons without a title.', format: 'count' },
+  { id: 'ST13', group: 'Season Streaks', title: 'Championship Streak', description: 'Consecutive league titles.', format: 'count' },
+  { id: 'ST14', group: 'Milestone Wall', title: 'Win Milestones', description: 'The career-win ladder.', format: 'count' },
+  { id: 'ST15', group: 'Milestone Wall', title: 'Points Milestones', description: "The league's great scoring plateaus.", format: 'points' },
+  { id: 'ST16', group: 'Milestone Wall', title: 'High-Score Milestones', description: 'Career weeks atop the scoreboard.', format: 'count' },
 ];
 
 function ownerCohort(ids: string[]): string {
@@ -100,6 +101,7 @@ function matchupGroups(matchups: Matchup[]): [Matchup, Matchup][] {
 
 function completeWeeklyResults(season: SeasonData, weekIndex: number): WeeklyResult[] {
   const matchups = season.weeklyMatchups[weekIndex] ?? [];
+  const playoffWeekStart = season.entry.playoffWeekStart ?? 15;
   const rosterIds = season.rosters.map(({ roster_id }) => roster_id);
   const rosterIdSet = new Set(rosterIds);
   const scoreRows = matchups.filter((row) => rosterIdSet.has(row.roster_id) && Number.isFinite(row.points));
@@ -136,6 +138,7 @@ function completeWeeklyResults(season: SeasonData, weekIndex: number): WeeklyRes
       managerName: managerNameFor(managerIds, names),
       season: season.entry.season,
       week: weekIndex + 1,
+      lastRegularWeek: playoffWeekStart - 1,
       points: row.points,
       result: resultsByRoster.get(rosterId) ?? null,
       rank,
@@ -168,7 +171,10 @@ function bestRun<T>(items: T[], continues: (item: T) => boolean, adjacent: (prev
 }
 
 function weeklyAdjacent(previous: WeeklyResult, current: WeeklyResult): boolean {
-  return previous.season === current.season && current.week === previous.week + 1;
+  if (previous.season === current.season) return current.week === previous.week + 1;
+  return Number(current.season) === Number(previous.season) + 1
+    && current.week === 1
+    && previous.week === previous.lastRegularWeek;
 }
 
 function seasonAdjacent(previous: SeasonResult, current: SeasonResult): boolean {
@@ -322,24 +328,22 @@ function addSeasonRuns(rowsById: Map<string, StreakRecordRow[]>, results: Season
   }
 }
 
-function addMilestones(rowsById: Map<string, StreakRecordRow[]>, results: WeeklyResult[], id: string, step: number, read: (result: WeeklyResult) => number): void {
+function addCareerMilestoneTotals(
+  rowsById: Map<string, StreakRecordRow[]>,
+  results: WeeklyResult[],
+  id: string,
+  read: (result: WeeklyResult) => number,
+): void {
   for (const [cohort, items] of groupBy(results, (item) => item.cohort)) {
-    items.sort((first, second) => Number(first.season) - Number(second.season) || first.week - second.week);
-    let total = 0;
-    let nextMilestone = step;
-    for (const item of items) {
-      total += read(item);
-      while (total >= nextMilestone) {
-        rowsById.get(id)?.push({
-          key: `${id}:${cohort}:${nextMilestone}`,
-          managerIds: item.managerIds,
-          managerName: item.managerName,
-          context: `${item.season} · Week ${item.week}`,
-          value: nextMilestone,
-        });
-        nextMilestone += step;
-      }
-    }
+    const first = items[0];
+    const last = items[items.length - 1];
+    rowsById.get(id)?.push({
+      key: `${id}:${cohort}`,
+      managerIds: first.managerIds,
+      managerName: first.managerName,
+      context: first.season === last.season ? first.season : `${first.season}–${last.season}`,
+      value: items.reduce((total, item) => total + read(item), 0),
+    });
   }
 }
 
@@ -369,9 +373,9 @@ export function calculateStreakRecords(seasons: SeasonData[]): StreakRecord[] {
   addSeasonRuns(rowsById, seasonsForStreaks, 'ST11', (row) => row.bracketKnown, (row) => row.championshipAppearance);
   addSeasonRuns(rowsById, seasonsForStreaks, 'ST12', (row) => row.bracketKnown, (row) => !row.championshipAppearance);
   addSeasonRuns(rowsById, seasonsForStreaks, 'ST13', (row) => row.bracketKnown, (row) => row.champion);
-  addMilestones(rowsById, weeklyResults, 'ST14', 10, (row) => Number(row.result === 'win'));
-  addMilestones(rowsById, weeklyResults, 'ST15', 2500, (row) => row.points);
-  addMilestones(rowsById, weeklyResults, 'ST16', 5, (row) => Number(row.rank === 1));
+  addCareerMilestoneTotals(rowsById, weeklyResults, 'ST14', (row) => Number(row.result === 'win'));
+  addCareerMilestoneTotals(rowsById, weeklyResults, 'ST15', (row) => row.points);
+  addCareerMilestoneTotals(rowsById, weeklyResults, 'ST16', (row) => Number(row.rank === 1));
 
   return definitions.map((definition) => ({
     ...definition,
