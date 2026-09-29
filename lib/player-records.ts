@@ -35,6 +35,7 @@ export interface PlayerRecordBookData {
   managers: { id: string; name: string }[];
   positions: string[];
   seasons: string[];
+  rawStatsUnavailable: boolean;
 }
 
 export interface PlayerObservation {
@@ -869,11 +870,18 @@ export async function getPlayerRecords(leagueChain: LeagueYearEntry[], timeframe
   const playerIds = [...new Set(seasons.flatMap((season) => season.weeklyMatchups.flatMap((week) =>
     week.flatMap((matchup) => [...(matchup.players ?? []), ...(matchup.starters ?? [])].filter((playerId) => !isEmptyStarterId(playerId))),
   )))];
-  const rawStats = await getNflversePlayerStats({
-    seasons: seasons.map(({ entry }) => entry.season),
-    players,
-    playerIds,
-  });
+  let rawStats: PlayerRawStatObservation[] = [];
+  let rawStatsUnavailable = false;
+  try {
+    rawStats = await getNflversePlayerStats({
+      seasons: seasons.map(({ entry }) => entry.season),
+      players,
+      playerIds,
+    });
+  } catch (error) {
+    rawStatsUnavailable = true;
+    console.error('Failed to load nflverse raw statistics for the player record book', error);
+  }
   const managers = new Map<string, string>();
   for (const season of seasons) {
     const names = namesById(season);
@@ -888,6 +896,7 @@ export async function getPlayerRecords(leagueChain: LeagueYearEntry[], timeframe
     managers: [...managers].map(([id, name]) => ({ id, name })).sort((first, second) => first.name.localeCompare(second.name)),
     positions,
     seasons: seasons.map(({ entry }) => entry.season),
+    rawStatsUnavailable,
   };
 }
 
