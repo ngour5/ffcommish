@@ -64,7 +64,9 @@ test('calculates the 17 season records from completed regular-season scores', ()
   assert.equal(findRecord(records, 'Easiest Schedule').rows[0].managerName, 'Manager C & Co-owner C');
   assert.ok(Math.abs(findRecord(records, 'Easiest Schedule').rows[0].value - (280 / 3 / 117.5 * 100)) < 1e-9);
   assert.equal(findRecord(records, 'Luckiest Season').rows[0].managerName, 'Manager C & Co-owner C');
-  assert.equal(findRecord(records, 'Unluckiest Season').rows[0].managerName, 'Manager B');
+  assert.equal(findRecord(records, 'Luckiest Season').rows[0].value, 1);
+  assert.equal(findRecord(records, 'Unluckiest Season').rows[0].managerName, 'Manager A');
+  assert.equal(findRecord(records, 'Unluckiest Season').rows[0].value, -1);
   assert.ok(findRecord(records, 'Most Wins in a Season').rows[0].managerIds.includes('manager-a'));
   assert.ok(findRecord(records, 'Most Wins in a Season').rows[1].managerIds.includes('manager-c-co'));
 });
