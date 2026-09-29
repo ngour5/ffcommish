@@ -170,7 +170,7 @@ test('calculates raw team and player records from weekly stat observations', () 
   assert.equal(record(playoffRecords, 'Player Game Passing Yards').rows[0].context, '2023 · Week 2 · Playoffs');
 });
 
-test('keeps known team raw stats when a starter has no weekly stats observation', () => {
+test('does not publish a partial team raw-stat total when a starter has no weekly stats observation', () => {
   const season = playerSeason({ weeks: [[
     playerMatchup(1, 1, ['qb', 'rb1'], ['qb', 'rb1'], { qb: 20, rb1: 10 }),
     playerMatchup(2, 1, [], [], {}),
@@ -183,6 +183,27 @@ test('keeps known team raw stats when a starter has no weekly stats observation'
     rawStats: [{ playerId: 'qb', season: '2023', week: 1, values: { passing_yards: 250 } }],
   });
 
-  assert.equal(record(records, 'Career Passing Yards').rows[0].value, 250);
+  assert.equal(record(records, 'Career Passing Yards').rows.length, 0);
   assert.equal(record(records, 'Player Career Passing Yards').rows[0].value, 250);
+});
+
+test('treats an empty starter slot as zero for team stats and lineup records', () => {
+  const season = playerSeason({
+    weeks: [[
+      playerMatchup(1, 1, ['qb'], ['qb', '0'], { qb: 20 }),
+      playerMatchup(2, 1, [], [], {}),
+      playerMatchup(3, 2, [], [], {}),
+      playerMatchup(4, 2, [], [], {}),
+    ]],
+    rosterPositions: ['QB'],
+  });
+  const records = calculatePlayerRecords({
+    seasons: [season],
+    players,
+    rawStats: [{ playerId: 'qb', season: '2023', week: 1, values: { passing_yards: 250 } }],
+  });
+
+  assert.equal(record(records, 'Career Passing Yards').rows[0].value, 250);
+  assert.equal(record(records, 'Lineup Efficiency').rows[0].value, 1);
+  assert.equal(record(records, 'Perfect-Lineup Rate').rows[0].value, 1);
 });
