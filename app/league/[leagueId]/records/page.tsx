@@ -260,6 +260,11 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
                 <div className="grid gap-3 md:grid-cols-2">
                   {categoryRecords.map((record) => {
                     const leader = record.rows[0];
+                    const leaderNames = leader
+                      ? [...new Set(record.rows
+                        .filter((row) => row.value === leader.value)
+                        .map((row) => row.managerName))]
+                      : [];
                     return (
                       <details key={record.id} className="group overflow-hidden rounded-xl border border-gray-700 bg-gray-900 open:border-green-700/70">
                         <summary className="flex min-h-32 cursor-pointer list-none items-center gap-3 p-4 [&::-webkit-details-marker]:hidden">
@@ -268,8 +273,9 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
                             <span className="block text-base font-bold uppercase leading-tight text-gray-100">{record.title}</span>
                             <span className="mt-1.5 block text-sm leading-snug text-gray-400">{record.description}</span>
                             <span className="mt-3 block text-[11px] font-bold uppercase tracking-wide text-gray-500">
-                              Record holder <span className="ml-1 text-gray-200">{leader?.managerName ?? 'No result yet'}</span>
-                              {leader?.context ? <span className="ml-1 normal-case text-gray-500">· {leader.context}</span> : null}
+                              {leaderNames.length > 1 ? 'Record holders' : 'Record holder'}
+                              <span className="ml-1 text-gray-200">{leaderNames.length > 0 ? leaderNames.join(', ') : 'No result yet'}</span>
+                              {leaderNames.length === 1 && leader?.context ? <span className="ml-1 normal-case text-gray-500">· {leader.context}</span> : null}
                             </span>
                           </span>
                           <span className="flex shrink-0 items-center gap-2">
