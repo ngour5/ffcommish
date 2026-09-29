@@ -38,6 +38,8 @@ interface DisplayRecord {
   rows: DisplayRecordRow[];
 }
 
+const MAX_VISIBLE_RESULTS = 10;
+
 function queryValue(value: string | string[] | undefined): string | undefined {
   return typeof value === 'string' ? value : value?.[0];
 }
@@ -304,6 +306,9 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
                 <div className="grid gap-3 md:grid-cols-2">
                   {categoryRecords.map((record) => {
                     const leader = record.rows[0];
+                    const rowsToDisplay = category === 'players' || category === 'matchups'
+                      ? record.rows.slice(0, MAX_VISIBLE_RESULTS)
+                      : record.rows;
                     const leaderNames = leader
                       ? [...new Set(record.rows
                         .filter((row) => row.value === leader.value)
@@ -332,7 +337,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
                         <div className="border-t border-gray-800 px-4 py-3">
                           {record.rows.length > 0 ? (
                             <ol className="space-y-2">
-                              {record.rows.map((row, index) => (
+                              {rowsToDisplay.map((row, index) => (
                                 <li key={row.key} className="flex items-center gap-3 text-sm">
                                   <span className="w-6 text-xs font-semibold tabular-nums text-gray-600">{index + 1}</span>
                                   <span className="min-w-0 flex-1">

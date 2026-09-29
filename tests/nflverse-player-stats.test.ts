@@ -172,9 +172,31 @@ test('uses a unique cross-season roster mapping when a historical roster is miss
   }
 });
 
+test('aborts nflverse requests after the shared provider deadline', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (_input, init) => new Promise<Response>((_resolve, reject) => {
+    const signal = init?.signal;
+    if (!(signal instanceof AbortSignal)) {
+      reject(new Error('Expected nflverse fetch to use an abort signal'));
+      return;
+    }
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  });
+
+  try {
+    await assert.rejects(
+      getNflversePlayerStats({ seasons: ['2024'], players: {}, playerIds: ['p1'] }),
+      { name: 'TimeoutError' },
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('caches parsed weekly NFL data for repeated league record requests', async () => {
   const originalFetch = globalThis.fetch;
   let calls = 0;
+  const requestSignals = new Set<AbortSignal>();
   const players: Record<string, SleeperPlayer> = {
     p1: { player_id: 'p1', full_name: 'Player One', position: 'QB', team: 'BUF', injury_status: null, gsis_id: '00-0000001' },
     defLAR: { player_id: 'defLAR', full_name: 'Los Angeles Rams', position: 'DEF', team: 'LAR', injury_status: null },
@@ -191,8 +213,9 @@ test('caches parsed weekly NFL data for repeated league record requests', async 
     'season,gsis_id,sleeper_id',
     '2024,00-0000001,p1',
   ].join('\n');
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, init) => {
     calls += 1;
+    if (init?.signal instanceof AbortSignal) requestSignals.add(init.signal);
     const url = String(input);
     if (url.includes('stats_player')) return new Response(gzipSync(playerStats));
     if (url.includes('stats_team')) return new Response(gzipSync(teamStats));
@@ -207,6 +230,7 @@ test('caches parsed weekly NFL data for repeated league record requests', async 
 
     const [first, second] = await Promise.all([firstRequest, secondRequest]);
     assert.equal(calls, 3);
+    assert.equal(requestSignals.size, 1);
     assert.deepEqual(first, second);
     assert.ok(first.some((item) => item.playerId === 'defLAR' && item.values.defensive_tds === 1));
   } finally {
