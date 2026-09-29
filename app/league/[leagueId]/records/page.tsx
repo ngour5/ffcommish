@@ -70,6 +70,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
   let managers: { id: string; name: string }[];
   let seasons: string[];
   let positions: string[] = [];
+  let rawStatsUnavailable = false;
   let visibleRecords: DisplayRecord[];
   if (category === 'seasons') {
     const data = await getSeasonRecords(chain, timeframe);
@@ -118,6 +119,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
     managers = data.managers;
     seasons = data.seasons;
     positions = data.positions;
+    rawStatsUnavailable = data.rawStatsUnavailable;
     visibleRecords = filterPlayerRecords({ records: data.records, managerId, position }).map((record) => ({
       id: record.id,
       group: record.group,
@@ -276,9 +278,16 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
         </form>
 
         {category === 'players' ? (
-          <p className="-mt-4 mb-8 text-xs leading-relaxed text-gray-500">
-            Weekly NFL statistics from <a className="text-gray-300 underline hover:text-white" href="https://github.com/nflverse/nflverse-data">nflverse</a> are aggregated into league records. The license scope and required attribution for these files are under review.
-          </p>
+          <div className="-mt-4 mb-8 space-y-2 text-xs leading-relaxed text-gray-500">
+            <p>
+              Weekly NFL statistics from <a className="text-gray-300 underline hover:text-white" href="https://github.com/nflverse/nflverse-data">nflverse</a> are aggregated into league records. The license scope and required attribution for these files are under review.
+            </p>
+            {rawStatsUnavailable ? (
+              <p role="status" className="text-amber-300">
+                Weekly NFL statistics could not be loaded. Player fantasy-point and lineup records remain available, but raw-stat records are empty.
+              </p>
+            ) : null}
+          </div>
         ) : null}
 
         <div className="space-y-9">
