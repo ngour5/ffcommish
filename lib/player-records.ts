@@ -53,6 +53,13 @@ export interface PlayerObservation {
   started: boolean;
 }
 
+export interface PlayerObservationRosterWeek {
+  leagueId: string;
+  season: string;
+  week: number;
+  rosterId: number;
+}
+
 interface PositionWeek {
   rosterId: number;
   managerIds: string[];
@@ -250,6 +257,31 @@ export function getPlayerObservations({
   includeConsolation?: boolean;
 }): PlayerObservation[] {
   return observationsFor(seasons, players, 'all', includeConsolation);
+}
+
+export function getPlayerObservationRosterWeeks({
+  seasons,
+  includeConsolation = false,
+}: {
+  seasons: SeasonData[];
+  includeConsolation?: boolean;
+}): PlayerObservationRosterWeek[] {
+  const rosterWeeks: PlayerObservationRosterWeek[] = [];
+  for (const season of seasons) {
+    const ownersByRoster = new Map(season.rosters.map((roster) => [roster.roster_id, ownerIds(roster)]));
+    for (let week = 1; week <= season.weeklyMatchups.length; week += 1) {
+      for (const team of rowsForStage(season, week, 'all', includeConsolation)) {
+        if ((ownersByRoster.get(team.roster_id) ?? []).length === 0) continue;
+        rosterWeeks.push({
+          leagueId: season.entry.leagueId,
+          season: season.entry.season,
+          week,
+          rosterId: team.roster_id,
+        });
+      }
+    }
+  }
+  return rosterWeeks;
 }
 
 function uniquePlayerWeeks(observations: PlayerObservation[]): PlayerObservation[] {

@@ -206,10 +206,10 @@ test('calculates all 20 front-office records from completed transactions and dra
   assert.equal(findRecord(records, 'Highest FAAB Bid').rows[0].subjectLabel, 'Bad Pickup');
   assert.equal(findRecord(records, 'Best FAAB Acquisition').rows[0].managerName, 'Manager A');
   assert.equal(findRecord(records, 'Best FAAB Acquisition').rows[0].subjectLabel, 'Good Pickup');
-  assert.equal(findRecord(records, 'Best FAAB Acquisition').rows[0].value, 7);
+  assert.equal(findRecord(records, 'Best FAAB Acquisition').rows[0].value, 12);
   assert.equal(findRecord(records, 'Worst FAAB Acquisition').rows[0].managerName, 'Manager C');
   assert.equal(findRecord(records, 'Worst FAAB Acquisition').rows[0].subjectLabel, 'Bad Pickup');
-  assert.equal(findRecord(records, 'Worst FAAB Acquisition').rows[0].value, -10);
+  assert.equal(findRecord(records, 'Worst FAAB Acquisition').rows[0].value, 0);
   assert.equal(findRecord(records, 'FAAB Return on Investment').rows.find((row) => row.managerIds.includes('manager-a'))?.value, 2.4);
   assert.equal(findRecord(records, 'FAAB Return on Investment').rows.some((row) => row.managerIds.includes('manager-d')), false);
   assert.equal(findRecord(records, 'Greatest Draft Pick').rows[0].managerName, 'Manager A');
@@ -227,7 +227,7 @@ test('calculates all 20 front-office records from completed transactions and dra
   assert.equal(findRecord(records, 'Best Drafter by Position').rows[0].managerName, 'Manager A · QB');
 });
 
-test('uses raw matchup points for acquisitions and drops outside complete matchup groups', () => {
+test('excludes acquisitions and drops from incomplete matchup groups', () => {
   const currentSeason = season('2024', [
     week({ 1: {}, 2: {}, 3: {}, 4: {} }),
     week({ 1: { 'waiver-good': 12 }, 2: {}, 3: {}, 4: {} }).map((row) => ({ ...row, matchup_id: 0 })),
@@ -252,11 +252,43 @@ test('uses raw matchup points for acquisitions and drops outside complete matchu
     players,
   });
 
-  assert.equal(findRecord(records, 'Career Waiver Value').rows.find((row) => row.managerName === 'Manager A')?.value, 12);
-  assert.equal(findRecord(records, 'Greatest Pickup').rows.find((row) => row.managerName === 'Manager A')?.value, 12);
-  assert.equal(findRecord(records, 'Best FAAB Acquisition').rows[0]?.value, 7);
-  assert.equal(findRecord(records, 'FAAB Return on Investment').rows[0]?.value, 2.4);
-  assert.equal(findRecord(records, 'The Ones That Got Away').rows[0]?.value, -20);
+  assert.equal(findRecord(records, 'Career Waiver Value').rows.find((row) => row.managerName === 'Manager A')?.value, 0);
+  assert.equal(findRecord(records, 'Greatest Pickup').rows[0]?.value, 0);
+  assert.equal(findRecord(records, 'Best FAAB Acquisition').rows[0]?.value, 0);
+  assert.equal(findRecord(records, 'FAAB Return on Investment').rows[0]?.value, 0);
+  assert.equal(findRecord(records, 'The Ones That Got Away').rows[0]?.value, 0);
+});
+
+test('excludes playoff consolation games from transaction values', () => {
+  const playoffSeason = season('2024', [
+    week({ 1: {}, 2: {}, 3: {}, 4: {} }),
+    week({ 1: { 'waiver-good': 12 }, 2: {}, 3: { 'waiver-good': 100 }, 4: {} }),
+  ]);
+  playoffSeason.entry.playoffWeekStart = 2;
+  playoffSeason.winnersBracket = [{ r: 1, m: 1, t1: 1, t2: 2, w: 1, l: 2 }];
+
+  const records = calculateFrontOfficeRecords({
+    seasons: [playoffSeason],
+    transactions: [
+      {
+        season: playoffSeason,
+        week: 1,
+        transaction: transaction({ id: 'winner-bracket-claim', type: 'free_agent', rosterIds: [1], adds: { 'waiver-good': 1 } }),
+      },
+      {
+        season: playoffSeason,
+        week: 1,
+        transaction: transaction({ id: 'consolation-claim', type: 'free_agent', rosterIds: [3], adds: { 'waiver-good': 3 } }),
+      },
+    ],
+    drafts: [],
+    players,
+  });
+
+  const bestPickup = findRecord(records, 'Greatest Pickup').rows[0];
+  assert.equal(bestPickup.managerName, 'Manager A');
+  assert.equal(bestPickup.value, 12);
+  assert.equal(findRecord(records, 'Career Waiver Value').rows.find((row) => row.managerName === 'Manager C')?.value, 0);
 });
 
 test('scores drafted players from raw matchup rows and keeps picks with no roster points in slot averages', () => {
@@ -300,21 +332,22 @@ test('does not report FAAB return when a paid claim has missing started-player p
     week({ 1: {}, 2: {}, 3: {}, 4: {} }),
     [
       {
-        ...matchup(1, { 'waiver-good': 10 }),
-        players: ['waiver-good', 'waiver-bad'],
-        starters: ['waiver-good', 'waiver-bad'],
+        ...matchup(1, {}),
+        players: ['waiver-bad'],
+        starters: ['waiver-bad'],
       },
       matchup(2, {}),
       matchup(3, {}),
       matchup(4, {}),
     ],
+    week({ 1: { 'waiver-good': 10 }, 2: {}, 3: {}, 4: {} }),
   ]);
   const records = calculateFrontOfficeRecords({
     seasons: [currentSeason],
     transactions: [
       {
         season: currentSeason,
-        week: 1,
+        week: 2,
         transaction: transaction({ id: 'known-faab-return', type: 'waiver', rosterIds: [1], adds: { 'waiver-good': 1 }, bid: 1 }),
       },
       {

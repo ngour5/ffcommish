@@ -11,6 +11,7 @@ import {
   type SleeperTransaction,
 } from './sleeper';
 import { loadSeasonHistory, ownerIds, type SeasonData } from './season-data';
+import { getPlayerObservationRosterWeeks, getPlayerObservations } from './player-records';
 import type { RecordBookTimeframe } from './season-records';
 
 export type FrontOfficeRecordFormat = 'count' | 'points' | 'signed-points' | 'currency' | 'ratio';
@@ -99,6 +100,11 @@ interface DraftPickValue {
   points: number;
 }
 
+interface TransactionObservationIndex {
+  points: Map<string, number>;
+  rosterWeeks: Set<string>;
+}
+
 const definitions: RecordDefinition[] = [
   { id: 'F01', group: 'Activity', title: 'Most Trades', description: 'Career completed trades in the selected era.', format: 'count', direction: 'high' },
   { id: 'F02', group: 'Activity', title: 'Most Roster Moves', description: 'Adds, drops, waivers, and trades.', format: 'count', direction: 'high' },
@@ -128,6 +134,28 @@ function emptyRows(): Map<string, FrontOfficeRecordRow[]> {
 
 function seasonKey(season: SeasonData): string {
   return `${season.entry.leagueId}:${season.entry.season}`;
+}
+
+function rosterWeekKey(season: SeasonData, week: number, rosterId: number): string {
+  return `${seasonKey(season)}:${week}:${rosterId}`;
+}
+
+function transactionObservationKey(season: SeasonData, week: number, rosterId: number, playerId: string): string {
+  return `${rosterWeekKey(season, week, rosterId)}:${playerId}`;
+}
+
+function transactionObservationIndex(seasons: SeasonData[], players: Record<string, SleeperPlayer>): TransactionObservationIndex {
+  const points = new Map<string, number>();
+  const rosterWeeks = new Set<string>();
+  for (const rosterWeek of getPlayerObservationRosterWeeks({ seasons })) {
+    rosterWeeks.add(`${rosterWeek.leagueId}:${rosterWeek.season}:${rosterWeek.week}:${rosterWeek.rosterId}`);
+  }
+  for (const season of seasons) {
+    for (const observation of getPlayerObservations({ seasons: [season], players })) {
+      points.set(transactionObservationKey(season, observation.week, observation.rosterId, observation.playerId), observation.points);
+    }
+  }
+  return { points, rosterWeeks };
 }
 
 function cohortKey(managerIds: string[]): string {
@@ -185,11 +213,13 @@ function pointsHeldAfterTransaction({
   playerId,
   rosterId,
   events,
+  observations,
 }: {
   event: FrontOfficeTransactionEvent;
   playerId: string;
   rosterId: number;
   events: FrontOfficeTransactionEvent[];
+  observations: TransactionObservationIndex;
 }): number | null {
   const totalWeeks = event.season.weeklyMatchups.length;
   if (event.week >= totalWeeks) return null;
@@ -199,8 +229,10 @@ function pointsHeldAfterTransaction({
     const matchup = event.season.weeklyMatchups[week - 1]?.find((item) => item.roster_id === rosterId);
     if (!matchup) return null;
     if (!(matchup.starters ?? []).includes(playerId)) continue;
-    const playerPoints = matchup.players_points?.[playerId];
-    if (!Number.isFinite(playerPoints)) return null;
+    const rosterWeek = rosterWeekKey(event.season, week, rosterId);
+    if (!observations.rosterWeeks.has(rosterWeek)) continue;
+    const playerPoints = observations.points.get(transactionObservationKey(event.season, week, rosterId, playerId));
+    if (playerPoints === undefined) return null;
     points += playerPoints;
   }
   return points;
@@ -210,10 +242,12 @@ function pointsAfterDrop({
   event,
   playerId,
   oldRosterId,
+  observations,
 }: {
   event: FrontOfficeTransactionEvent;
   playerId: string;
   oldRosterId: number;
+  observations: TransactionObservationIndex;
 }): number | null {
   if (event.week >= event.season.weeklyMatchups.length) return null;
   let points = 0;
@@ -221,8 +255,16 @@ function pointsAfterDrop({
     const playerRows = (event.season.weeklyMatchups[week - 1] ?? []).filter((matchup) =>
       matchup.roster_id !== oldRosterId
       && (matchup.starters ?? []).includes(playerId));
-    if (playerRows.some((matchup) => !Number.isFinite(matchup.players_points?.[playerId]))) return null;
-    if (playerRows.length > 0) points += Math.max(...playerRows.map((matchup) => matchup.players_points?.[playerId] ?? 0));
+    const eligibleRows = playerRows.filter((matchup) => observations.rosterWeeks.has(
+      rosterWeekKey(event.season, week, matchup.roster_id),
+    ));
+    const weekPoints: number[] = [];
+    for (const matchup of eligibleRows) {
+      const playerPoints = observations.points.get(transactionObservationKey(event.season, week, matchup.roster_id, playerId));
+      if (playerPoints === undefined) return null;
+      weekPoints.push(playerPoints);
+    }
+    if (weekPoints.length > 0) points += Math.max(...weekPoints);
   }
   return points;
 }
@@ -245,6 +287,7 @@ function addActivityAndTradeRows({
   players,
   drafts,
   draftValues,
+  observations,
 }: {
   rowsById: Map<string, FrontOfficeRecordRow[]>;
   events: FrontOfficeTransactionEvent[];
@@ -252,6 +295,7 @@ function addActivityAndTradeRows({
   players: Record<string, SleeperPlayer>;
   drafts: FrontOfficeDraftData[];
   draftValues: DraftPickValue[];
+  observations: TransactionObservationIndex;
 }): void {
   const tradesByManager = new Map<string, number>();
   const movesByManager = new Map<string, number>();
@@ -311,6 +355,7 @@ function addActivityAndTradeRows({
         playerId,
         rosterId,
         events: finished,
+        observations,
       }));
       const sentValues = sent.map(([playerId]) => {
         const receivingRoster = adds[playerId];
@@ -319,6 +364,7 @@ function addActivityAndTradeRows({
           playerId,
           rosterId: receivingRoster,
           events: finished,
+          observations,
         });
       });
       const receivedPickValues = receivedPicks.map((pick) => pickPointsByOriginalSlot.get(
@@ -424,11 +470,13 @@ function addWaiverRows({
   events,
   lookupBySeason,
   players,
+  observations,
 }: {
   rowsById: Map<string, FrontOfficeRecordRow[]>;
   events: FrontOfficeTransactionEvent[];
   lookupBySeason: Map<string, SeasonManagerData>;
   players: Record<string, SleeperPlayer>;
+  observations: TransactionObservationIndex;
 }): void {
   const finished = completedTransactions(events);
   const waiverTotals = new Map<string, { value: number; pickups: number }>();
@@ -450,6 +498,7 @@ function addWaiverRows({
           playerId,
           rosterId,
           events: finished,
+          observations,
         });
         if (value === null) continue;
         const managerIds = lookup.ownersByRoster.get(rosterId) ?? [];
@@ -518,7 +567,7 @@ function addWaiverRows({
 
     if (transaction.type === 'waiver' || transaction.type === 'free_agent') {
       for (const [playerId, oldRosterId] of Object.entries(transaction.drops ?? {})) {
-        const value = pointsAfterDrop({ event, playerId, oldRosterId });
+        const value = pointsAfterDrop({ event, playerId, oldRosterId, observations });
         const managerIds = lookup.ownersByRoster.get(oldRosterId) ?? [];
         if (value === null || managerIds.length === 0) continue;
         droppedRows.push(recordRow({
@@ -527,7 +576,7 @@ function addWaiverRows({
           managerName: managerName(managerIds, lookup.names),
           subjectLabel: playerLabel(playerId, players),
           context: `${season.entry.season} · Week ${event.week} · dropped by ${managerName(managerIds, lookup.names)}`,
-          value: -value,
+          value: value === 0 ? 0 : -value,
         }));
       }
     }
@@ -561,7 +610,7 @@ function addWaiverRows({
     managerName: acquisition.managerName,
     subjectLabel: playerLabel(acquisition.playerId, players),
     context: `${acquisition.event.season.entry.season} · Week ${acquisition.event.week} · claimed by ${acquisition.managerName} · $${acquisition.bid}`,
-    value: acquisition.value - (acquisition.bid ?? 0),
+    value: acquisition.value,
   })));
   rowsById.set('F10', [...(rowsById.get('F09') ?? [])]);
   for (const [managerId, total] of faabReturns) {
@@ -774,6 +823,7 @@ function draftPickContext(pick: DraftPickValue): string {
 export function calculateFrontOfficeRecords(input: FrontOfficeInputs): FrontOfficeRecord[] {
   const rowsById = emptyRows();
   const lookupBySeason = managerData(input.seasons);
+  const observations = transactionObservationIndex(input.seasons, input.players);
   const draftValues = draftPickValues({
     drafts: input.drafts,
     lookupBySeason,
@@ -786,12 +836,14 @@ export function calculateFrontOfficeRecords(input: FrontOfficeInputs): FrontOffi
     players: input.players,
     drafts: input.drafts,
     draftValues,
+    observations,
   });
   addWaiverRows({
     rowsById,
     events: input.transactions,
     lookupBySeason,
     players: input.players,
+    observations,
   });
   addDraftRows({
     rowsById,
