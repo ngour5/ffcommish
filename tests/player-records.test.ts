@@ -85,7 +85,7 @@ test('calculates fantasy player, position, and legal lineup records from roster 
   assert.ok(rawStatRecords.every((candidate) => candidate.rows.length === 0));
 });
 
-test('filters player records by manager and position and excludes consolation-playoff matchups', () => {
+test('uses consolation playoff matchups for archive totals but not the best player game', () => {
   const regularWeek = [
     playerMatchup(1, 1, ['rb1'], ['rb1'], { rb1: 10 }),
     playerMatchup(2, 1, ['rb2'], ['rb2'], { rb2: 20 }),
@@ -99,10 +99,20 @@ test('filters player records by manager and position and excludes consolation-pl
     playerMatchup(4, 2, ['te'], ['te'], { te: 150 }),
   ];
   const season = playerSeason({ weeks: [regularWeek, playoffWeek], playoffWeekStart: 2 });
-  const playoffRecords = calculatePlayerRecords({ seasons: [season], players, stage: 'playoffs' });
+  const rawStats: PlayerRawStatObservation[] = [
+    { playerId: 'wr', season: '2023', week: 2, values: { receptions: 10, receiving_yards: 200 } },
+  ];
+  const playoffRecords = calculatePlayerRecords({ seasons: [season], players, rawStats, stage: 'playoffs' });
   const bestGame = record(playoffRecords, 'Best Player Game').rows[0];
   assert.equal(bestGame.subject.label, 'Runner One');
   assert.equal(bestGame.value, 25);
+  assert.equal(record(playoffRecords, 'Best Player Season').rows[0].subject.label, 'Receiver');
+  assert.equal(record(playoffRecords, 'Best Player Season').rows[0].value, 200);
+  assert.equal(record(playoffRecords, 'Most Career Player Points').rows[0].value, 200);
+  assert.equal(record(playoffRecords, 'League Workhorses').rows.find((row) => row.subject.label === 'Receiver')?.value, 1);
+  assert.equal(record(playoffRecords, 'Franchise Players').rows.find((row) => row.subject.label === 'Receiver')?.value, 200);
+  assert.equal(record(playoffRecords, 'Career Receiving Yards').rows[0].value, 200);
+  assert.equal(record(playoffRecords, 'Player Career Receiving Yards').rows[0].value, 200);
   const winnerBracketObservations = getPlayerObservations({ seasons: [season], players });
   const allPlayoffObservations = getPlayerObservations({ seasons: [season], players, includeConsolation: true });
   assert.equal(winnerBracketObservations.some((item) => item.playerId === 'wr' && item.week === 2), false);
@@ -180,7 +190,7 @@ test('calculates raw team and player records from weekly stat observations', () 
   assert.equal(record(playoffRecords, 'Player Game Passing Yards').rows[0].context, '2023 · Week 2 · Playoffs');
 });
 
-test('does not publish a partial team raw-stat total when a starter is unmapped', () => {
+test('does not publish a partial team raw-stat total when a starter has no weekly stats observation', () => {
   const season = playerSeason({ weeks: [[
     playerMatchup(1, 1, ['qb', 'rb1'], ['qb', 'rb1'], { qb: 20, rb1: 10 }),
     playerMatchup(2, 1, [], [], {}),

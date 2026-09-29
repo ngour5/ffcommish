@@ -335,9 +335,13 @@ function row({
   };
 }
 
-function aggregatePlayers(observations: PlayerObservation[], players: Record<string, SleeperPlayer>): Map<string, PlayerRecordRow[]> {
+function aggregatePlayers(
+  observations: PlayerObservation[],
+  gameObservations: PlayerObservation[],
+  players: Record<string, SleeperPlayer>,
+): Map<string, PlayerRecordRow[]> {
   const uniqueWeeks = uniquePlayerWeeks(observations);
-  const bestGames = uniqueWeeks.map((item) => row({
+  const bestGames = uniquePlayerWeeks(gameObservations).map((item) => row({
     key: `game:${item.season}:${item.week}:${item.playerId}`,
     managerIds: item.managerIds,
     managerName: item.playerName,
@@ -445,7 +449,7 @@ function positionWeeks(seasons: SeasonData[], observations: PlayerObservation[],
     const ownersByRoster = new Map(season.rosters.map((roster) => [roster.roster_id, ownerIds(roster)]));
     const names = namesById(season);
     for (let week = 1; week <= season.weeklyMatchups.length; week += 1) {
-      const rows = rowsForStage(season, week, stage);
+      const rows = rowsForStage(season, week, stage, true);
       for (const team of rows) {
         const managerIds = ownersByRoster.get(team.roster_id) ?? [];
         const cohort = cohortFor(managerIds);
@@ -598,7 +602,7 @@ function lineupWeeks(seasons: SeasonData[], observations: PlayerObservation[], p
     const names = namesById(season);
     const ownersByRoster = new Map(season.rosters.map((roster) => [roster.roster_id, ownerIds(roster)]));
     for (let week = 1; week <= season.weeklyMatchups.length; week += 1) {
-      for (const team of rowsForStage(season, week, stage)) {
+      for (const team of rowsForStage(season, week, stage, true)) {
         const managerIds = ownersByRoster.get(team.roster_id) ?? [];
         if (managerIds.length === 0) continue;
         const cohort = cohortFor(managerIds);
@@ -836,7 +840,7 @@ function rawStatRecords({ seasons, players, rawStats, stage }: {
       const statsForWeek = statsByWeek.get(`${season.entry.season}:${week}`);
       if (!statsForWeek) continue;
       const currentStage: MatchupStage = week < (season.entry.playoffWeekStart ?? 15) ? 'regular' : 'playoffs';
-      for (const team of rowsForStage(season, week, stage)) {
+      for (const team of rowsForStage(season, week, stage, true)) {
         const managerIds = ownersByRoster.get(team.roster_id) ?? [];
         if (managerIds.length === 0) continue;
         const valuesByPosition = new Map<string | null, RawStatValues>();
@@ -907,10 +911,11 @@ export function calculatePlayerRecords({ seasons, players, rawStats = [], stage 
   rawStats?: PlayerRawStatObservation[];
   stage?: PlayerRecordStage;
 }): PlayerRecord[] {
-  const observations = observationsFor(seasons, players, stage);
+  const observations = observationsFor(seasons, players, stage, true);
+  const gameObservations = observationsFor(seasons, players, stage);
   const rowsById = new Map([
     ...emptyRecordRows(),
-    ...aggregatePlayers(observations, players),
+    ...aggregatePlayers(observations, gameObservations, players),
     ...positionCrownRows(positionWeeks(seasons, observations, stage)),
     ...rawStatRecords({ seasons, players, rawStats, stage }),
   ]);
