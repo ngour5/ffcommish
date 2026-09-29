@@ -277,7 +277,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
 
         {category === 'players' ? (
           <p className="-mt-4 mb-8 text-xs leading-relaxed text-gray-500">
-            NFL statistics from <a className="text-gray-300 underline hover:text-white" href="https://github.com/nflverse/nflverse-data">nflverse, including FTN Data</a>, aggregated into league records. The repository lists <a className="text-gray-300 underline hover:text-white" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>; upstream provider terms may also apply.
+            Weekly NFL statistics from <a className="text-gray-300 underline hover:text-white" href="https://github.com/nflverse/nflverse-data">nflverse</a> are aggregated into league records. The license scope and required attribution for these files are under review.
           </p>
         ) : null}
 
