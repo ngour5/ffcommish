@@ -6,6 +6,7 @@ import type { PlayerRawStatObservation, RawStatKey } from './player-records';
 import type { SleeperPlayer } from './sleeper';
 
 type CsvRow = Record<string, string>;
+type SleeperIdsByGsis = Map<string, Set<string>>;
 
 const PLAYER_STAT_FIELDS = [
   ['passing_yards', 'passing_yards'],
@@ -112,7 +113,7 @@ async function fetchNflverseCsv(url: string): Promise<Response> {
   return response;
 }
 
-function addCandidate(map: Map<string, Set<string>>, gsisIdValue: string | null | undefined, sleeperIdValue: string | null | undefined): void {
+function addCandidate(map: SleeperIdsByGsis, gsisIdValue: string | null | undefined, sleeperIdValue: string | null | undefined): void {
   const gsisId = typeof gsisIdValue === 'string' ? gsisIdValue.trim() : '';
   const sleeperId = typeof sleeperIdValue === 'string' ? sleeperIdValue.trim() : '';
   if (!gsisId || !sleeperId || gsisId === '0') return;
@@ -123,16 +124,19 @@ function addCandidate(map: Map<string, Set<string>>, gsisIdValue: string | null 
 
 function playerIdsByGsis({
   rosterCandidates,
+  fallbackRosterCandidates,
   sleeperCandidates,
 }: {
-  rosterCandidates: Map<string, Set<string>>;
-  sleeperCandidates: Map<string, Set<string>>;
+  rosterCandidates: SleeperIdsByGsis;
+  fallbackRosterCandidates: SleeperIdsByGsis;
+  sleeperCandidates: SleeperIdsByGsis;
 }): Map<string, string> {
   const result = new Map<string, string>();
-  const gsisIds = new Set([...rosterCandidates.keys(), ...sleeperCandidates.keys()]);
+  const gsisIds = new Set([...rosterCandidates.keys(), ...fallbackRosterCandidates.keys(), ...sleeperCandidates.keys()]);
   for (const gsisId of gsisIds) {
-    const rosterIds = rosterCandidates.get(gsisId);
-    const candidates = rosterIds && rosterIds.size > 0 ? rosterIds : sleeperCandidates.get(gsisId);
+    const candidates = rosterCandidates.get(gsisId)
+      ?? fallbackRosterCandidates.get(gsisId)
+      ?? sleeperCandidates.get(gsisId);
     if (candidates?.size === 1) {
       const [playerId] = candidates;
       if (playerId) result.set(gsisId, playerId);
@@ -204,37 +208,30 @@ async function loadSeasonStats({
   season,
   playerIds,
   players,
-  playerIdSet,
   defenseIdsByTeam,
+  rosterCandidates,
+  fallbackRosterCandidates,
 }: {
   season: string;
   playerIds: string[];
   players: Record<string, SleeperPlayer>;
-  playerIdSet: Set<string>;
   defenseIdsByTeam: Map<string, string[]>;
+  rosterCandidates: SleeperIdsByGsis;
+  fallbackRosterCandidates: SleeperIdsByGsis;
 }): Promise<PlayerRawStatObservation[]> {
   const playerUrl = `${NFLVERSE_BASE_URL}/stats_player/stats_player_week_${season}.csv.gz`;
   const teamUrl = `${NFLVERSE_BASE_URL}/stats_team/stats_team_week_${season}.csv.gz`;
-  const rosterUrl = `${NFLVERSE_BASE_URL}/rosters/roster_${season}.csv`;
-  const [playerResponse, teamResponse, rosterResponse] = await Promise.all([
+  const [playerResponse, teamResponse] = await Promise.all([
     fetchNflverseCsv(playerUrl),
     fetchNflverseCsv(teamUrl),
-    fetchNflverseCsv(rosterUrl),
   ]);
 
-  const rosterCandidates = new Map<string, Set<string>>();
-  await readCsvRows(rosterResponse, rosterUrl, ROSTER_COLUMNS, (row) => {
-    if (row.season?.trim() !== season) return;
-    const sleeperId = row.sleeper_id?.trim();
-    if (sleeperId && playerIdSet.has(sleeperId)) addCandidate(rosterCandidates, row.gsis_id, sleeperId);
-  });
-
-  const sleeperCandidates = new Map<string, Set<string>>();
+  const sleeperCandidates: SleeperIdsByGsis = new Map();
   for (const playerId of playerIds) {
     const player = players[playerId];
     if (player && typeof player.gsis_id === 'string') addCandidate(sleeperCandidates, player.gsis_id, playerId);
   }
-  const gsisToSleeperId = playerIdsByGsis({ rosterCandidates, sleeperCandidates });
+  const gsisToSleeperId = playerIdsByGsis({ rosterCandidates, fallbackRosterCandidates, sleeperCandidates });
 
   const result: PlayerRawStatObservation[] = [];
   await Promise.all([
@@ -247,6 +244,21 @@ async function loadSeasonStats({
     }, true),
   ]);
   return result;
+}
+
+async function loadSeasonRosterCandidates({ season, playerIdSet }: {
+  season: string;
+  playerIdSet: Set<string>;
+}): Promise<SleeperIdsByGsis> {
+  const rosterUrl = `${NFLVERSE_BASE_URL}/rosters/roster_${season}.csv`;
+  const rosterResponse = await fetchNflverseCsv(rosterUrl);
+  const candidates: SleeperIdsByGsis = new Map();
+  await readCsvRows(rosterResponse, rosterUrl, ROSTER_COLUMNS, (row) => {
+    if (row.season?.trim() !== season) return;
+    const sleeperId = row.sleeper_id?.trim();
+    if (sleeperId && playerIdSet.has(sleeperId)) addCandidate(candidates, row.gsis_id, sleeperId);
+  });
+  return candidates;
 }
 
 interface NflversePlayerStatsInput {
@@ -271,12 +283,25 @@ async function loadNflversePlayerStats({ seasons, players, playerIds }: Nflverse
     const year = Number(season);
     return /^\d{4}$/.test(season) && Number.isInteger(year) && year >= FIRST_SUPPORTED_SEASON && year <= new Date().getUTCFullYear();
   });
+  const seasonRosterResults = await Promise.all(supportedSeasons.map(async (season) => ({
+    season,
+    candidates: await loadSeasonRosterCandidates({ season, playerIdSet }),
+  })));
+  const rosterCandidatesBySeason = new Map<string, SleeperIdsByGsis>();
+  const allRosterCandidates: SleeperIdsByGsis = new Map();
+  for (const { season, candidates } of seasonRosterResults) {
+    rosterCandidatesBySeason.set(season, candidates);
+    for (const [gsisId, sleeperIds] of candidates) {
+      for (const sleeperId of sleeperIds) addCandidate(allRosterCandidates, gsisId, sleeperId);
+    }
+  }
   const perSeason = await Promise.all(supportedSeasons.map((season) => loadSeasonStats({
     season,
     playerIds,
     players,
-    playerIdSet,
     defenseIdsByTeam,
+    rosterCandidates: rosterCandidatesBySeason.get(season) ?? new Map<string, Set<string>>(),
+    fallbackRosterCandidates: allRosterCandidates,
   })));
   return perSeason.flat();
 }

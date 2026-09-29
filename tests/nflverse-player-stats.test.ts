@@ -116,6 +116,62 @@ test('maps historical NFL team codes to current D/ST franchise codes', () => {
   );
 });
 
+test('uses a unique cross-season roster mapping when a historical roster is missing it', async () => {
+  const originalFetch = globalThis.fetch;
+  const players: Record<string, SleeperPlayer> = {
+    '8259': { player_id: '8259', full_name: 'Cameron Dicker', position: 'K', team: 'LAC', injury_status: null },
+    p2: { player_id: 'p2', full_name: 'Player Two', position: 'K', team: 'LAC', injury_status: null },
+  };
+  const playerHeader = 'player_id,season,week,season_type,passing_yards,passing_tds,passing_interceptions,rushing_yards,rushing_tds,receptions,receiving_yards,receiving_tds,fg_made,fumbles_total';
+  const playerStatsBySeason: Record<string, string> = {
+    '2022': [
+      playerHeader,
+      '00-0037224,2022,5,REG,0,0,0,0,0,0,0,0,2,0',
+      '00-0000003,2022,5,REG,0,0,0,0,0,0,0,0,1,0',
+    ].join('\n'),
+    '2023': [
+      playerHeader,
+      '00-0037224,2023,5,REG,0,0,0,0,0,0,0,0,3,0',
+      '00-0000003,2023,5,REG,0,0,0,0,0,0,0,0,4,0',
+    ].join('\n'),
+  };
+  const teamStatsBySeason: Record<string, string> = {
+    '2022': 'season,week,team,season_type,def_tds\n2022,1,LA,REG,0',
+    '2023': 'season,week,team,season_type,def_tds\n2023,1,LA,REG,0',
+  };
+  const rosterBySeason: Record<string, string> = {
+    '2022': 'season,gsis_id,sleeper_id\n2022,00-0000003,p2',
+    '2023': 'season,gsis_id,sleeper_id\n2023,00-0037224,8259\n2023,00-0000003,8259',
+  };
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    const season = url.match(/_(2022|2023)\.csv(?:\.gz)?$/)?.[1];
+    if (!season) throw new Error(`Unexpected nflverse URL: ${url}`);
+    if (url.includes('stats_player')) return new Response(gzipSync(playerStatsBySeason[season]));
+    if (url.includes('stats_team')) return new Response(gzipSync(teamStatsBySeason[season]));
+    return new Response(rosterBySeason[season]);
+  };
+
+  try {
+    const observations = await getNflversePlayerStats({
+      seasons: ['2022', '2023'],
+      players,
+      playerIds: ['8259', 'p2'],
+    });
+
+    assert.ok(observations.some((item) => item.playerId === '8259'
+      && item.season === '2022'
+      && item.week === 5
+      && item.values.fg_made === 2));
+    assert.ok(observations.some((item) => item.playerId === 'p2'
+      && item.season === '2022'
+      && item.week === 5
+      && item.values.fg_made === 1));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('caches parsed weekly NFL data for repeated league record requests', async () => {
   const originalFetch = globalThis.fetch;
   let calls = 0;
