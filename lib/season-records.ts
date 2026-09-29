@@ -230,7 +230,7 @@ function metrics(): Metric[] {
     { id: 'S04', group: 'Best Seasons', title: 'Best Season vs the Median', description: 'Schedule-free weekly performance.', format: 'percentage', direction: 'high', read: (team) => team.medianGames > 0 ? (team.medianWins + team.medianTies / 2) / team.medianGames : null },
     { id: 'S05', group: 'Best Seasons', title: 'Best All-Play Season', description: 'Every week played against the entire league.', format: 'percentage', direction: 'high', read: (team) => team.allPlayComparisons > 0 ? (team.allPlayWins + team.allPlayTies / 2) / team.allPlayComparisons : null },
     { id: 'S06', group: 'Best Seasons', title: 'Most All-Play Wins in a Season', description: 'Most weekly head-to-head comparisons won against the field.', format: 'count', direction: 'high', read: (team) => team.allPlayComparisons > 0 ? team.allPlayWins : null },
-    { id: 'S07', group: 'Best Seasons', title: 'Most All-Play Losses in a Season', description: 'Most weekly head-to-head comparisons lost against the field.', format: 'count', direction: 'high', read: (team) => team.allPlayComparisons > 0 ? team.allPlayLosses : null },
+    { id: 'S07', group: 'Lowlights', title: 'Most All-Play Losses in a Season', description: 'Most weekly head-to-head comparisons lost against the field.', format: 'count', direction: 'high', read: (team) => team.allPlayComparisons > 0 ? team.allPlayLosses : null },
     { id: 'S08', group: 'Best Seasons', title: 'Best Point Differential', description: 'Average scoring margin across the regular season.', format: 'points', direction: 'high', read: (team) => team.opponentGames > 0 ? team.pointDifferential / team.opponentGames : null },
     { id: 'S09', group: 'Best Seasons', title: 'Most High-Score Weeks', description: 'League-leading scoring weeks in one season.', format: 'count', direction: 'high', read: (team) => team.highScoreWeeks },
     { id: 'S10', group: 'Best Seasons', title: 'Most Consistent Season', description: 'Highest share of sampled weeks in the league’s top half.', format: 'percentage', direction: 'high', read: (team) => team.sampledWeeks > 0 ? team.topHalfWeeks / team.sampledWeeks : null },
@@ -292,7 +292,7 @@ function buildSeasonRecords(seasons: SeasonData[]): SeasonRecord[] {
 }
 
 export function calculateSeasonRecords(seasons: SeasonData[]): SeasonRecord[] {
-  return buildSeasonRecords(seasons);
+  return buildSeasonRecords(seasons.filter((season) => season.completedSeason));
 }
 
 export async function getSeasonRecords(
