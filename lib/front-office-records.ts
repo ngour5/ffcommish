@@ -672,7 +672,8 @@ function draftPickValues({
     for (const pick of draftData.picks) {
       if (!pick.player_id) continue;
       const pointsKey = `${season.entry.season}:${pick.player_id}`;
-      const points = pointsByPlayerSeason.get(pointsKey) ?? 0;
+      const points = pointsByPlayerSeason.get(pointsKey);
+      if (points === undefined) continue;
       const rosterId = pick.roster_id ?? season.rosters.find((roster) => pick.picked_by !== null && ownerIds(roster).includes(pick.picked_by))?.roster_id ?? null;
       const managerIds = rosterId === null ? [] : lookup.ownersByRoster.get(rosterId) ?? [];
       if (managerIds.length === 0) continue;

@@ -125,6 +125,7 @@ const players: Record<string, SleeperPlayer> = {
   'draft-slot-five': { player_id: 'draft-slot-five', full_name: 'Round Five Pick', position: 'TE', team: 'BUF', injury_status: null },
   'draft-unpaired': { player_id: 'draft-unpaired', full_name: 'Unpaired Draft Pick', position: 'QB', team: 'BUF', injury_status: null },
   'draft-unobserved': { player_id: 'draft-unobserved', full_name: 'Unobserved Draft Pick', position: 'QB', team: 'BUF', injury_status: null },
+  'draft-zero': { player_id: 'draft-zero', full_name: 'Zero-Point Draft Pick', position: 'TE', team: 'BUF', injury_status: null },
 };
 
 test('calculates all 20 front-office records from completed transactions and drafts', () => {
@@ -351,11 +352,11 @@ test('excludes playoff consolation games from transaction values', () => {
   assert.equal(findRecord(records, 'Career Waiver Value').rows.find((row) => row.managerName === 'Manager C')?.value, 0);
 });
 
-test('scores drafted players from raw matchup rows and keeps picks with no roster points in slot averages', () => {
-  const season2022 = season('2022', [week({ 1: { 'draft-qb-22': 40 } })]);
+test('excludes draft picks with unknown points and keeps observed zero-point picks', () => {
+  const season2022 = season('2022', [week({ 1: { 'draft-qb-22': 40, 'draft-slot-five': 5 } })]);
   const season2023 = season('2023', [
     week({ 1: {}, 2: {}, 3: {}, 4: {} }),
-    week({ 1: { 'draft-unpaired': 18 }, 2: {}, 3: {}, 4: {} }).map((row) => ({ ...row, matchup_id: 0 })),
+    week({ 1: { 'draft-unpaired': 18 }, 2: {}, 3: {}, 4: { 'draft-zero': 0 } }).map((row) => ({ ...row, matchup_id: 0 })),
   ]);
   const season2024 = season('2024', [week({ 1: {}, 2: {}, 3: {}, 4: {} })]);
   const records = calculateFrontOfficeRecords({
@@ -365,12 +366,18 @@ test('scores drafted players from raw matchup rows and keeps picks with no roste
       {
         season: season2022,
         draft: { draft_id: 'draft-2022', season: '2022', status: 'complete', slot_to_roster_id: { '1': 1 } },
-        picks: [draftPick({ playerId: 'draft-qb-22', rosterId: 1, round: 1, slot: 1, pickNo: 1 })],
+        picks: [
+          draftPick({ playerId: 'draft-qb-22', rosterId: 1, round: 1, slot: 1, pickNo: 1 }),
+          draftPick({ playerId: 'draft-slot-five', rosterId: 1, round: 5, slot: 3, pickNo: 43 }),
+        ],
       },
       {
         season: season2023,
         draft: { draft_id: 'draft-2023', season: '2023', status: 'complete', slot_to_roster_id: { '1': 2 } },
-        picks: [draftPick({ playerId: 'draft-unpaired', rosterId: 2, round: 1, slot: 1, pickNo: 1 })],
+        picks: [
+          draftPick({ playerId: 'draft-unpaired', rosterId: 2, round: 1, slot: 1, pickNo: 1 }),
+          draftPick({ playerId: 'draft-zero', rosterId: 4, round: 5, slot: 3, pickNo: 43 }),
+        ],
       },
       {
         season: season2024,
@@ -382,9 +389,11 @@ test('scores drafted players from raw matchup rows and keeps picks with no roste
   });
 
   assert.equal(findRecord(records, 'Greatest Draft Pick').rows[0]?.subjectLabel, 'Draft QB 2022');
-  assert.equal(findRecord(records, 'Greatest Draft Pick').rows[0]?.value, 31);
-  assert.equal(findRecord(records, 'Biggest Draft Bust').rows[0]?.subjectLabel, 'Unobserved Draft Pick');
-  assert.equal(findRecord(records, 'Biggest Draft Bust').rows[0]?.value, -29);
+  assert.equal(findRecord(records, 'Greatest Draft Pick').rows[0]?.value, 22);
+  assert.equal(findRecord(records, 'Biggest Draft Bust').rows[0]?.subjectLabel, 'Unpaired Draft Pick');
+  assert.equal(findRecord(records, 'Biggest Draft Bust').rows[0]?.value, -22);
+  assert.equal(findRecord(records, 'Greatest Draft Pick').rows.find((row) => row.subjectLabel === 'Zero-Point Draft Pick')?.value, -5);
+  assert.equal(findRecord(records, 'Greatest Draft Pick').rows.some((row) => row.subjectLabel === 'Unobserved Draft Pick'), false);
 });
 
 test('does not report FAAB return when a paid claim has missing started-player points', () => {
