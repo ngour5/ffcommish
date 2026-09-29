@@ -78,7 +78,8 @@ interface SeasonManagerData {
 interface ScoredAcquisition {
   event: FrontOfficeTransactionEvent;
   rosterId: number;
-  playerId: string;
+  playerIds: string[];
+  droppedPlayerIds: string[];
   managerIds: string[];
   managerName: string;
   value: number;
@@ -127,6 +128,8 @@ const definitions: RecordDefinition[] = [
   { id: 'F19', group: 'Draft', title: 'Best Drafter by Position', description: 'Career average pick value within each position.', format: 'signed-points', direction: 'high' },
   { id: 'F20', group: 'Waivers & FAAB', title: 'FAAB Return on Investment', description: 'Realized waiver value per FAAB dollar spent.', format: 'ratio', direction: 'high' },
 ];
+
+const MINIMUM_PAID_PICKUPS_FOR_FAAB_ROI = 5;
 
 function emptyRows(): Map<string, FrontOfficeRecordRow[]> {
   return new Map(definitions.map(({ id }) => [id, []]));
@@ -222,7 +225,7 @@ function pointsHeldAfterTransaction({
   observations: TransactionObservationIndex;
 }): number | null {
   const totalWeeks = event.season.weeklyMatchups.length;
-  if (event.week >= totalWeeks) return null;
+  if (event.week >= totalWeeks) return 0;
   const nextDropWeek = transactionPlayerDropWeek(events, event, playerId, rosterId);
   let points = 0;
   for (let week = event.week + 1; week <= totalWeeks && (nextDropWeek === null || week < nextDropWeek); week += 1) {
@@ -249,7 +252,7 @@ function pointsAfterDrop({
   oldRosterId: number;
   observations: TransactionObservationIndex;
 }): number | null {
-  if (event.week >= event.season.weeklyMatchups.length) return null;
+  if (event.week >= event.season.weeklyMatchups.length) return 0;
   let points = 0;
   for (let week = event.week + 1; week <= event.season.weeklyMatchups.length; week += 1) {
     const playerRows = (event.season.weeklyMatchups[week - 1] ?? []).filter((matchup) =>
@@ -490,93 +493,96 @@ function addWaiverRows({
     if (!lookup) continue;
     const bid = transaction.settings?.waiver_bid ?? null;
     const adds = Object.entries(transaction.adds ?? {});
-    const acquisitionRows: ScoredAcquisition[] = [];
-    if (transaction.type === 'waiver' || transaction.type === 'free_agent') {
-      for (const [playerId, rosterId] of adds) {
-        const value = pointsHeldAfterTransaction({
-          event,
-          playerId,
-          rosterId,
-          events: finished,
-          observations,
-        });
-        if (value === null) continue;
-        const managerIds = lookup.ownersByRoster.get(rosterId) ?? [];
-        if (managerIds.length === 0) continue;
-        const acquisition: ScoredAcquisition = {
-          event,
-          rosterId,
-          playerId,
-          managerIds,
-          managerName: managerName(managerIds, lookup.names),
-          value,
-          bid: transaction.type === 'waiver' ? bid : null,
-        };
-        acquisitionRows.push(acquisition);
-        acquisitions.push(acquisition);
-        for (const managerId of managerIds) {
-          const current = waiverTotals.get(managerId) ?? { value: 0, pickups: 0 };
-          current.value += value;
-          current.pickups += 1;
-          waiverTotals.set(managerId, current);
-        }
-      }
-    }
+    if (transaction.type !== 'waiver' && transaction.type !== 'free_agent') continue;
+    const drops = Object.entries(transaction.drops ?? {});
+    const affectedRosters = [...new Set([
+      ...adds.map(([, rosterId]) => rosterId),
+      ...drops.map(([, rosterId]) => rosterId),
+    ])];
 
-    if (transaction.type === 'waiver' && bid !== null && bid > 0) {
-      const addedRosters = [...new Set(adds.map(([, rosterId]) => rosterId))];
-      for (const rosterId of addedRosters) {
-        const managerIds = lookup.ownersByRoster.get(rosterId) ?? [];
-        if (managerIds.length === 0) continue;
-        const addedNames = adds.filter(([, id]) => id === rosterId).map(([playerId]) => playerLabel(playerId, players));
+    for (const rosterId of affectedRosters) {
+      const playerIds = adds.filter(([, addedRosterId]) => addedRosterId === rosterId).map(([playerId]) => playerId);
+      const droppedPlayerIds = drops.filter(([, droppedRosterId]) => droppedRosterId === rosterId).map(([playerId]) => playerId);
+      const managerIds = lookup.ownersByRoster.get(rosterId) ?? [];
+      if (managerIds.length === 0 || (playerIds.length === 0 && droppedPlayerIds.length === 0)) continue;
+      const name = managerName(managerIds, lookup.names);
+      const addedNames = playerIds.map((playerId) => playerLabel(playerId, players));
+      const droppedNames = droppedPlayerIds.map((playerId) => playerLabel(playerId, players));
+
+      if (transaction.type === 'waiver' && bid !== null && bid > 0 && playerIds.length > 0) {
         rowsById.get('F08')?.push(recordRow({
           key: `${transaction.transaction_id}:${rosterId}`,
           managerIds,
-          managerName: managerName(managerIds, lookup.names),
-          subjectLabel: addedNames.join(', ') || undefined,
-          context: `${season.entry.season} · Week ${event.week} · claimed by ${managerName(managerIds, lookup.names)}`,
+          managerName: name,
+          subjectLabel: addedNames.join(', '),
+          context: `${season.entry.season} · Week ${event.week} · claimed by ${name}`,
           value: bid,
         }));
       }
-    }
 
-    if (transaction.type === 'waiver' && bid !== null && bid > 0) {
-      const claimsByRoster = new Map<number, string[]>();
-      for (const [playerId, rosterId] of adds) {
-        const claims = claimsByRoster.get(rosterId) ?? [];
-        claims.push(playerId);
-        claimsByRoster.set(rosterId, claims);
-      }
-      for (const [rosterId, playerIds] of claimsByRoster) {
-        const managerIds = lookup.ownersByRoster.get(rosterId) ?? [];
-        if (managerIds.length === 0) continue;
-        const scoredClaims = acquisitionRows.filter((claim) => claim.rosterId === rosterId);
+      const addedValues = playerIds.map((playerId) => pointsHeldAfterTransaction({
+        event,
+        playerId,
+        rosterId,
+        events: finished,
+        observations,
+      }));
+      const droppedValues = droppedPlayerIds.map((playerId) => pointsAfterDrop({
+        event,
+        playerId,
+        oldRosterId: rosterId,
+        observations,
+      }));
+      const addedValue = addedValues.some((points) => points === null)
+        ? null
+        : addedValues.reduce<number>((sum, points) => sum + (points ?? 0), 0);
+      const value = [...addedValues, ...droppedValues].some((points) => points === null)
+        ? null
+        : (addedValue ?? 0)
+          - droppedValues.reduce<number>((sum, points) => sum + (points ?? 0), 0);
+
+      if (transaction.type === 'waiver' && bid !== null && bid > 0 && playerIds.length > 0) {
         for (const managerId of managerIds) {
           const current = faabReturns.get(managerId) ?? { points: 0, dollars: 0, pickups: 0, complete: true };
           current.dollars += bid;
           current.pickups += playerIds.length;
-          if (scoredClaims.length !== playerIds.length) {
-            current.complete = false;
-          } else {
-            current.points += scoredClaims.reduce((sum, claim) => sum + claim.value, 0);
-          }
+          if (value === null) current.complete = false;
+          else current.points += value;
           faabReturns.set(managerId, current);
         }
       }
-    }
 
-    if (transaction.type === 'waiver' || transaction.type === 'free_agent') {
-      for (const [playerId, oldRosterId] of Object.entries(transaction.drops ?? {})) {
-        const value = pointsAfterDrop({ event, playerId, oldRosterId, observations });
-        const managerIds = lookup.ownersByRoster.get(oldRosterId) ?? [];
-        if (value === null || managerIds.length === 0) continue;
-        droppedRows.push(recordRow({
-          key: `${transaction.transaction_id}:${playerId}:${oldRosterId}`,
+      if (playerIds.length > 0 && addedValue !== null) {
+        for (const managerId of managerIds) {
+          const current = waiverTotals.get(managerId) ?? { value: 0, pickups: 0 };
+          current.value += addedValue;
+          current.pickups += playerIds.length;
+          waiverTotals.set(managerId, current);
+        }
+      }
+
+      if (value === null) continue;
+      if (playerIds.length > 0) {
+        acquisitions.push({
+          event,
+          rosterId,
+          playerIds,
+          droppedPlayerIds,
           managerIds,
-          managerName: managerName(managerIds, lookup.names),
-          subjectLabel: playerLabel(playerId, players),
-          context: `${season.entry.season} · Week ${event.week} · dropped by ${managerName(managerIds, lookup.names)}`,
-          value: value === 0 ? 0 : -value,
+          managerName: name,
+          value,
+          bid: transaction.type === 'waiver' ? bid : null,
+        });
+      }
+
+      if (droppedPlayerIds.length > 0) {
+        droppedRows.push(recordRow({
+          key: `${transaction.transaction_id}:${rosterId}`,
+          managerIds,
+          managerName: name,
+          subjectLabel: droppedNames.join(', '),
+          context: `${season.entry.season} · Week ${event.week} · dropped by ${name}${addedNames.length > 0 ? ` · replaced with ${addedNames.join(', ')}` : ''}`,
+          value,
         }));
       }
     }
@@ -596,30 +602,30 @@ function addWaiverRows({
     }));
   }
   rowsById.set('F06', acquisitions.map((acquisition) => recordRow({
-    key: `${acquisition.event.transaction.transaction_id}:${acquisition.playerId}:${acquisition.rosterId}`,
+    key: `${acquisition.event.transaction.transaction_id}:${acquisition.rosterId}`,
     managerIds: acquisition.managerIds,
     managerName: acquisition.managerName,
-    subjectLabel: playerLabel(acquisition.playerId, players),
-    context: `${acquisition.event.season.entry.season} · Week ${acquisition.event.week} · picked up by ${acquisition.managerName}`,
+    subjectLabel: acquisition.playerIds.map((playerId) => playerLabel(playerId, players)).join(', '),
+    context: `${acquisition.event.season.entry.season} · Week ${acquisition.event.week} · picked up by ${acquisition.managerName}${acquisition.droppedPlayerIds.length > 0 ? ` · released ${acquisition.droppedPlayerIds.map((playerId) => playerLabel(playerId, players)).join(', ')}` : ''}`,
     value: acquisition.value,
   })));
   rowsById.set('F07', droppedRows);
   rowsById.set('F09', acquisitions.filter(({ event, bid }) => event.transaction.type === 'waiver' && bid !== null && bid > 0).map((acquisition) => recordRow({
-    key: `${acquisition.event.transaction.transaction_id}:${acquisition.playerId}:${acquisition.rosterId}`,
+    key: `${acquisition.event.transaction.transaction_id}:${acquisition.rosterId}`,
     managerIds: acquisition.managerIds,
     managerName: acquisition.managerName,
-    subjectLabel: playerLabel(acquisition.playerId, players),
-    context: `${acquisition.event.season.entry.season} · Week ${acquisition.event.week} · claimed by ${acquisition.managerName} · $${acquisition.bid}`,
+    subjectLabel: acquisition.playerIds.map((playerId) => playerLabel(playerId, players)).join(', '),
+    context: `${acquisition.event.season.entry.season} · Week ${acquisition.event.week} · claimed by ${acquisition.managerName} · $${acquisition.bid}${acquisition.droppedPlayerIds.length > 0 ? ` · released ${acquisition.droppedPlayerIds.map((playerId) => playerLabel(playerId, players)).join(', ')}` : ''}`,
     value: acquisition.value,
   })));
   rowsById.set('F10', [...(rowsById.get('F09') ?? [])]);
   for (const [managerId, total] of faabReturns) {
-    if (!total.complete) continue;
+    if (!total.complete || total.pickups < MINIMUM_PAID_PICKUPS_FOR_FAAB_ROI) continue;
     rowsById.get('F20')?.push(recordRow({
       key: managerId,
       managerIds: [managerId],
       managerName: namesByManager.get(managerId) ?? managerId,
-      context: `$${total.dollars} spent · ${total.pickups} paid pickups · ${total.points.toFixed(1)} started points`,
+      context: `$${total.dollars} spent · ${total.pickups} paid pickups · ${total.points.toFixed(1)} net started points`,
       value: total.points / total.dollars,
     }));
   }

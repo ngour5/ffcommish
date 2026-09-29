@@ -210,7 +210,7 @@ test('calculates all 20 front-office records from completed transactions and dra
   assert.equal(findRecord(records, 'Worst FAAB Acquisition').rows[0].managerName, 'Manager C');
   assert.equal(findRecord(records, 'Worst FAAB Acquisition').rows[0].subjectLabel, 'Bad Pickup');
   assert.equal(findRecord(records, 'Worst FAAB Acquisition').rows[0].value, 0);
-  assert.equal(findRecord(records, 'FAAB Return on Investment').rows.find((row) => row.managerIds.includes('manager-a'))?.value, 2.4);
+  assert.equal(findRecord(records, 'FAAB Return on Investment').rows.find((row) => row.managerIds.includes('manager-a')), undefined);
   assert.equal(findRecord(records, 'FAAB Return on Investment').rows.some((row) => row.managerIds.includes('manager-d')), false);
   assert.equal(findRecord(records, 'Greatest Draft Pick').rows[0].managerName, 'Manager A');
   assert.equal(findRecord(records, 'Greatest Draft Pick').rows[0].subjectLabel, 'Draft QB 2022');
@@ -225,6 +225,66 @@ test('calculates all 20 front-office records from completed transactions and dra
   assert.equal(findRecord(records, 'Best Draft Season').rows[0].managerName, 'Manager A');
   assert.equal(findRecord(records, 'Worst Draft Season').rows[0].managerName, 'Manager B');
   assert.equal(findRecord(records, 'Best Drafter by Position').rows[0].managerName, 'Manager A · QB');
+});
+
+test('scores pickup records against dropped players while Career Waiver Value uses claim points', () => {
+  const currentSeason = season('2024', [
+    week({ 1: { 'waiver-good': 0, 'waiver-bad': 0 }, 2: {}, 3: {}, 4: {} }),
+    week({ 1: { 'waiver-good': 5 }, 2: { 'waiver-bad': 24 }, 3: {}, 4: {} }),
+    week({ 1: { 'waiver-good': 5 }, 2: { 'waiver-bad': 24 }, 3: {}, 4: {} }),
+  ]);
+  const records = calculateFrontOfficeRecords({
+    seasons: [currentSeason],
+    transactions: [{
+      season: currentSeason,
+      week: 1,
+      transaction: transaction({
+        id: 'net-waiver-claim',
+        type: 'waiver',
+        rosterIds: [1],
+        adds: { 'waiver-good': 1 },
+        drops: { 'waiver-bad': 1 },
+        bid: 2,
+      }),
+    }],
+    drafts: [],
+    players,
+  });
+
+  assert.equal(findRecord(records, 'Career Waiver Value').rows[0]?.value, 10);
+  assert.equal(findRecord(records, 'Greatest Pickup').rows[0]?.value, -38);
+  assert.equal(findRecord(records, 'The Ones That Got Away').rows[0]?.value, -38);
+  assert.equal(findRecord(records, 'Best FAAB Acquisition').rows[0]?.value, -38);
+  assert.equal(findRecord(records, 'Worst FAAB Acquisition').rows[0]?.value, -38);
+  assert.equal(findRecord(records, 'FAAB Return on Investment').rows.length, 0);
+});
+
+test('does not credit a dropped players new roster as the old managers replacement', () => {
+  const currentSeason = season('2024', [
+    week({ 1: { 'waiver-bad': 0 }, 2: {}, 3: {}, 4: {} }),
+    week({ 1: {}, 2: { 'waiver-bad': 24 }, 3: {}, 4: {} }),
+    week({ 1: {}, 2: { 'waiver-bad': 24 }, 3: {}, 4: {} }),
+  ]);
+  const records = calculateFrontOfficeRecords({
+    seasons: [currentSeason],
+    transactions: [{
+      season: currentSeason,
+      week: 1,
+      transaction: transaction({
+        id: 'moved-waiver-claim',
+        type: 'free_agent',
+        rosterIds: [1, 2],
+        adds: { 'waiver-bad': 2 },
+        drops: { 'waiver-bad': 1 },
+      }),
+    }],
+    drafts: [],
+    players,
+  });
+
+  assert.equal(findRecord(records, 'Career Waiver Value').rows[0]?.value, 48);
+  assert.equal(findRecord(records, 'Greatest Pickup').rows[0]?.value, 48);
+  assert.equal(findRecord(records, 'The Ones That Got Away').rows[0]?.value, -48);
 });
 
 test('excludes acquisitions and drops from incomplete matchup groups', () => {
@@ -255,7 +315,7 @@ test('excludes acquisitions and drops from incomplete matchup groups', () => {
   assert.equal(findRecord(records, 'Career Waiver Value').rows.find((row) => row.managerName === 'Manager A')?.value, 0);
   assert.equal(findRecord(records, 'Greatest Pickup').rows[0]?.value, 0);
   assert.equal(findRecord(records, 'Best FAAB Acquisition').rows[0]?.value, 0);
-  assert.equal(findRecord(records, 'FAAB Return on Investment').rows[0]?.value, 0);
+  assert.equal(findRecord(records, 'FAAB Return on Investment').rows.length, 0);
   assert.equal(findRecord(records, 'The Ones That Got Away').rows[0]?.value, 0);
 });
 
@@ -362,6 +422,53 @@ test('does not report FAAB return when a paid claim has missing started-player p
 
   assert.equal(findRecord(records, 'Highest FAAB Bid').rows[0]?.value, 99);
   assert.equal(findRecord(records, 'FAAB Return on Investment').rows.find((row) => row.managerName === 'Manager A'), undefined);
+});
+
+test('filters low-volume FAAB ROI and counts an unobserved current claim as zero', () => {
+  const currentSeason = season('2024', [
+    week({ 1: {}, 2: {}, 3: {}, 4: {} }),
+    week({
+      1: {
+        'faab-1': 4,
+        'faab-2': 4,
+        'faab-3': 4,
+        'faab-4': 4,
+        'faab-outlier': 100,
+      },
+      2: {},
+      3: {},
+      4: {},
+    }),
+  ]);
+  const claimIds = ['faab-1', 'faab-2', 'faab-3', 'faab-4'];
+  const records = calculateFrontOfficeRecords({
+    seasons: [currentSeason],
+    transactions: [
+      ...claimIds.map((playerId, index) => ({
+        season: currentSeason,
+        week: 1,
+        transaction: transaction({ id: `scored-faab-claim-${index}`, type: 'waiver', rosterIds: [1], adds: { [playerId]: 1 }, bid: 1 }),
+      })),
+      {
+        season: currentSeason,
+        week: 2,
+        transaction: transaction({ id: 'unrealized-faab-claim', type: 'waiver', rosterIds: [1], adds: { 'waiver-bad': 1 }, bid: 11 }),
+      },
+      {
+        season: currentSeason,
+        week: 1,
+        transaction: transaction({ id: 'small-sample-outlier', type: 'waiver', rosterIds: [2], adds: { 'faab-outlier': 2 }, bid: 1 }),
+      },
+    ],
+    drafts: [],
+    players,
+  });
+
+  const roiRows = findRecord(records, 'FAAB Return on Investment').rows;
+  assert.equal(roiRows.length, 1);
+  assert.equal(roiRows[0].managerName, 'Manager A');
+  assert.equal(roiRows[0].value, 16 / 15);
+  assert.equal(roiRows[0].context, '$15 spent · 5 paid pickups · 16.0 net started points');
 });
 
 test('keeps unsupported and unfinished source rows empty and ignores same-week points', () => {
