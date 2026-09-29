@@ -118,14 +118,16 @@ const players: Record<string, SleeperPlayer> = {
   'draft-qb-22': { player_id: 'draft-qb-22', full_name: 'Draft QB 2022', position: 'QB', team: 'BUF', injury_status: null },
   'draft-qb-23': { player_id: 'draft-qb-23', full_name: 'Draft QB 2023', position: 'QB', team: 'BUF', injury_status: null },
   'draft-keeper': { player_id: 'draft-keeper', full_name: 'Keeper Pick', position: 'TE', team: 'BUF', injury_status: null },
+  'draft-slot-five': { player_id: 'draft-slot-five', full_name: 'Round Five Pick', position: 'TE', team: 'BUF', injury_status: null },
 };
 
 test('calculates all 20 front-office records from completed transactions and drafts', () => {
-  const season2022 = season('2022', [week({ 1: { 'draft-qb-22': 30 } })]);
+  const season2022 = season('2022', [week({ 1: { 'draft-qb-22': 30, 'draft-slot-five': 5 } })]);
   const season2023 = season('2023', [
     week({ 1: { 'trade-in': 99, 'trade-in-two': 99, 'waiver-good': 90 }, 2: { 'trade-out': 80, 'trade-out-two': 80 }, 3: {}, 4: {} }),
     week({ 1: { 'trade-in': 20, 'trade-in-two': 7, 'waiver-good': 12 }, 2: { 'trade-out': 40, 'trade-out-two': 5, 'draft-qb-23': 10 }, 3: { 'waiver-bad': 0, 'draft-keeper': 15 }, 4: { 'waiver-zero': 3 } }),
     week({ 1: { 'trade-in': 30, 'trade-in-two': 3, 'waiver-good': 70 }, 2: { 'trade-out': 50, 'trade-out-two': 1 }, 3: {}, 4: { 'waiver-zero': 2 } }),
+    week({ 1: {}, 2: { 'waiver-good': 70 }, 3: {}, 4: {} }),
   ]);
   const transactions: FrontOfficeTransactionEvent[] = [
     {
@@ -149,7 +151,10 @@ test('calculates all 20 front-office records from completed transactions and dra
     {
       season: season2022,
       draft: { draft_id: 'draft-2022', season: '2022', status: 'complete' } satisfies SleeperDraft,
-      picks: [draftPick({ playerId: 'draft-qb-22', rosterId: 1, round: 1, slot: 1, pickNo: 1 })],
+      picks: [
+        draftPick({ playerId: 'draft-qb-22', rosterId: 1, round: 1, slot: 1, pickNo: 1 }),
+        draftPick({ playerId: 'draft-slot-five', rosterId: 1, round: 5, slot: 3, pickNo: 19 }),
+      ],
     },
     {
       season: season2023,
@@ -184,23 +189,31 @@ test('calculates all 20 front-office records from completed transactions and dra
   assert.equal(findRecord(records, 'Costliest Trade Side').rows[0].value, 36);
   assert.equal(findRecord(records, 'Career Waiver Value').rows.find((row) => row.managerIds.includes('manager-a'))?.value, 12);
   assert.equal(findRecord(records, 'Greatest Pickup').rows[0].managerName, 'Manager A');
+  assert.equal(findRecord(records, 'Greatest Pickup').rows[0].subjectLabel, 'Good Pickup');
   assert.equal(findRecord(records, 'Greatest Pickup').rows[0].value, 12);
   assert.equal(findRecord(records, 'The Ones That Got Away').rows[0].managerName, 'Manager A');
-  assert.equal(findRecord(records, 'The Ones That Got Away').rows[0].value, 90);
+  assert.equal(findRecord(records, 'The Ones That Got Away').rows[0].subjectLabel, 'Good Pickup');
+  assert.equal(findRecord(records, 'The Ones That Got Away').rows[0].value, -70);
   assert.equal(findRecord(records, 'Highest FAAB Bid').rows[0].value, 10);
+  assert.equal(findRecord(records, 'Highest FAAB Bid').rows[0].subjectLabel, 'Bad Pickup');
   assert.equal(findRecord(records, 'Best FAAB Acquisition').rows[0].managerName, 'Manager A');
+  assert.equal(findRecord(records, 'Best FAAB Acquisition').rows[0].subjectLabel, 'Good Pickup');
   assert.equal(findRecord(records, 'Best FAAB Acquisition').rows[0].value, 12);
   assert.equal(findRecord(records, 'Worst FAAB Acquisition').rows[0].managerName, 'Manager C');
+  assert.equal(findRecord(records, 'Worst FAAB Acquisition').rows[0].subjectLabel, 'Bad Pickup');
   assert.equal(findRecord(records, 'Worst FAAB Acquisition').rows[0].value, 0);
   assert.equal(findRecord(records, 'FAAB Return on Investment').rows.find((row) => row.managerIds.includes('manager-a'))?.value, 2.4);
   assert.equal(findRecord(records, 'FAAB Return on Investment').rows.some((row) => row.managerIds.includes('manager-d')), false);
   assert.equal(findRecord(records, 'Greatest Draft Pick').rows[0].managerName, 'Manager A');
+  assert.equal(findRecord(records, 'Greatest Draft Pick').rows[0].subjectLabel, 'Draft QB 2022');
   assert.equal(findRecord(records, 'Greatest Draft Pick').rows[0].value, 20);
   assert.equal(findRecord(records, 'Biggest Draft Bust').rows[0].managerName, 'Manager B');
-  assert.equal(findRecord(records, 'Biggest Draft Bust').rows[0].value, 20);
-  assert.equal(findRecord(records, 'Greatest Keeper').rows[0].value, 15);
+  assert.equal(findRecord(records, 'Biggest Draft Bust').rows[0].subjectLabel, 'Draft QB 2023');
+  assert.equal(findRecord(records, 'Biggest Draft Bust').rows[0].value, -20);
+  assert.equal(findRecord(records, 'Greatest Keeper').rows[0].subjectLabel, 'Keeper Pick');
+  assert.equal(findRecord(records, 'Greatest Keeper').rows[0].value, 10);
   assert.equal(findRecord(records, 'Best Career Drafter').rows[0].managerName, 'Manager A');
-  assert.equal(findRecord(records, 'Best Career Drafter').rows[0].value, 30);
+  assert.equal(findRecord(records, 'Best Career Drafter').rows[0].value, 20);
   assert.equal(findRecord(records, 'Best Draft Season').rows[0].managerName, 'Manager A');
   assert.equal(findRecord(records, 'Worst Draft Season').rows[0].managerName, 'Manager B');
   assert.equal(findRecord(records, 'Best Drafter by Position').rows[0].managerName, 'Manager A · QB');

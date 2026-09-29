@@ -23,6 +23,7 @@ interface DisplayRecordRow {
   key: string;
   managerIds: string[];
   managerName: string;
+  subjectLabel?: string;
   context: string;
   value: number;
 }
@@ -286,7 +287,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
                             <span className="block text-base font-bold uppercase leading-tight text-gray-100">{record.title}</span>
                             <span className="mt-1.5 block text-sm leading-snug text-gray-400">{record.description}</span>
                             <span className="mt-3 block text-[11px] font-bold uppercase tracking-wide text-gray-500">
-                              Record holder <span className="ml-1 text-gray-200">{leader?.managerName ?? 'No result yet'}</span>
+                              Record holder <span className="ml-1 text-gray-200">{leader?.subjectLabel ?? leader?.managerName ?? 'No result yet'}</span>
                               {leader?.context ? <span className="ml-1 normal-case text-gray-500">· {leader.context}</span> : null}
                             </span>
                           </span>
@@ -304,7 +305,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
                                 <li key={row.key} className="flex items-center gap-3 text-sm">
                                   <span className="w-6 text-xs font-semibold tabular-nums text-gray-600">{index + 1}</span>
                                   <span className="min-w-0 flex-1">
-                                    <span className="block truncate text-gray-300">{row.managerName}</span>
+                                    <span className="block truncate text-gray-300">{row.subjectLabel ?? row.managerName}</span>
                                     {row.context ? <span className="block truncate text-xs text-gray-500">{row.context}</span> : null}
                                   </span>
                                   <span className="font-semibold tabular-nums text-gray-100">{formatRecordValue(row.value, record.format)}</span>

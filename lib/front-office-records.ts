@@ -19,6 +19,7 @@ export interface FrontOfficeRecordRow {
   key: string;
   managerIds: string[];
   managerName: string;
+  subjectLabel?: string;
   context: string;
   value: number;
 }
@@ -107,18 +108,18 @@ const definitions: RecordDefinition[] = [
   { id: 'F06', group: 'Trades', title: 'Costliest Trade Side', description: 'The largest negative net started fantasy points from one side of a completed player trade.', format: 'points', direction: 'high' },
   { id: 'F07', group: 'Waivers & FAAB', title: 'Career Waiver Value', description: 'Started fantasy points from waiver and free-agent pickups, counted while each player remained on the acquiring roster.', format: 'points', direction: 'high' },
   { id: 'F08', group: 'Waivers & FAAB', title: 'Greatest Pickup', description: 'The most started fantasy points from one completed waiver or free-agent pickup after the claim week.', format: 'points', direction: 'high' },
-  { id: 'F09', group: 'Waivers & FAAB', title: 'The Ones That Got Away', description: 'The most started fantasy points a dropped player produced for other league rosters after the drop week.', format: 'points', direction: 'high' },
+  { id: 'F09', group: 'Waivers & FAAB', title: 'The Ones That Got Away', description: 'The largest negative started-point total produced by a dropped player for another league roster after the drop week.', format: 'signed-points', direction: 'low' },
   { id: 'F10', group: 'Waivers & FAAB', title: 'Highest FAAB Bid', description: 'The largest successful FAAB bid recorded on a completed waiver claim.', format: 'currency', direction: 'high' },
   { id: 'F11', group: 'Waivers & FAAB', title: 'Best FAAB Acquisition', description: 'The paid waiver pickup with the most started fantasy points after the claim week.', format: 'points', direction: 'high' },
   { id: 'F12', group: 'Waivers & FAAB', title: 'Worst FAAB Acquisition', description: 'The paid waiver pickup with the fewest started fantasy points after the claim week.', format: 'points', direction: 'low' },
   { id: 'F13', group: 'Waivers & FAAB', title: 'FAAB Return on Investment', description: 'Started fantasy points from paid waiver claims divided by FAAB spent. Zero-dollar bids are excluded.', format: 'ratio', direction: 'high' },
-  { id: 'F14', group: 'Draft', title: 'Greatest Draft Pick', description: 'A non-keeper pick’s player fantasy points above the historical average for the same round and draft slot in other completed league drafts.', format: 'signed-points', direction: 'high' },
-  { id: 'F15', group: 'Draft', title: 'Biggest Draft Bust', description: 'A non-keeper pick’s shortfall against the historical average for the same round and draft slot in other completed league drafts.', format: 'points', direction: 'high' },
-  { id: 'F16', group: 'Draft', title: 'Greatest Keeper', description: 'The most player fantasy points from a completed draft pick marked as a keeper.', format: 'points', direction: 'high' },
-  { id: 'F17', group: 'Draft', title: 'Best Career Drafter', description: 'Highest average player fantasy points per pick not marked as a keeper, with league roster archive data.', format: 'points', direction: 'high' },
-  { id: 'F18', group: 'Draft', title: 'Best Draft Season', description: 'Highest average player fantasy points per pick not marked as a keeper for one manager in one draft season.', format: 'points', direction: 'high' },
-  { id: 'F19', group: 'Draft', title: 'Worst Draft Season', description: 'Lowest average player fantasy points per pick not marked as a keeper for one manager in one draft season.', format: 'points', direction: 'low' },
-  { id: 'F20', group: 'Draft', title: 'Best Drafter by Position', description: 'Highest average player fantasy points per pick not marked as a keeper, grouped by drafted player position.', format: 'points', direction: 'high' },
+  { id: 'F14', group: 'Draft', title: 'Greatest Draft Pick', description: 'The largest signed difference between one non-keeper pick and the historical average for the same round and draft slot in other completed league drafts.', format: 'signed-points', direction: 'high' },
+  { id: 'F15', group: 'Draft', title: 'Biggest Draft Bust', description: 'The most negative difference between one non-keeper pick and the historical average for the same round and draft slot in other completed league drafts.', format: 'signed-points', direction: 'low' },
+  { id: 'F16', group: 'Draft', title: 'Greatest Keeper', description: 'A keeper pick’s realized points above the historical average for the same round and draft slot in other completed league drafts.', format: 'signed-points', direction: 'high' },
+  { id: 'F17', group: 'Draft', title: 'Best Career Drafter', description: 'Highest average realized pick value above historical round-and-slot averages across a manager’s non-keeper picks.', format: 'signed-points', direction: 'high' },
+  { id: 'F18', group: 'Draft', title: 'Best Draft Season', description: 'Highest average realized pick value above historical round-and-slot averages for one manager in one draft season.', format: 'signed-points', direction: 'high' },
+  { id: 'F19', group: 'Draft', title: 'Worst Draft Season', description: 'Lowest average realized pick value above historical round-and-slot averages for one manager in one draft season.', format: 'signed-points', direction: 'low' },
+  { id: 'F20', group: 'Draft', title: 'Best Drafter by Position', description: 'Highest average realized pick value above historical round-and-slot averages, grouped by drafted player position.', format: 'signed-points', direction: 'high' },
 ];
 
 function emptyRows(): Map<string, FrontOfficeRecordRow[]> {
@@ -252,10 +253,11 @@ function recordRow({
   key,
   managerIds,
   managerName: name,
+  subjectLabel,
   context,
   value,
 }: FrontOfficeRecordRow): FrontOfficeRecordRow {
-  return { key, managerIds, managerName: name, context, value };
+  return { key, managerIds, managerName: name, subjectLabel, context, value };
 }
 
 function addActivityAndTradeRows({
@@ -476,7 +478,8 @@ function addWaiverRows({
           key: `${transaction.transaction_id}:${rosterId}`,
           managerIds,
           managerName: managerName(managerIds, lookup.names),
-          context: `${season.entry.season} · Week ${event.week}${addedNames.length > 0 ? ` · ${addedNames.join(', ')}` : ''}`,
+          subjectLabel: addedNames.join(', ') || undefined,
+          context: `${season.entry.season} · Week ${event.week} · claimed by ${managerName(managerIds, lookup.names)}`,
           value: bid,
         }));
       }
@@ -501,17 +504,20 @@ function addWaiverRows({
       }
     }
 
-    for (const [playerId, oldRosterId] of Object.entries(transaction.drops ?? {})) {
-      const value = pointsAfterDrop({ event, playerId, oldRosterId, observations });
-      const managerIds = lookup.ownersByRoster.get(oldRosterId) ?? [];
-      if (value === null || managerIds.length === 0) continue;
-      droppedRows.push(recordRow({
-        key: `${transaction.transaction_id}:${playerId}:${oldRosterId}`,
-        managerIds,
-        managerName: managerName(managerIds, lookup.names),
-        context: `${season.entry.season} · Week ${event.week} · ${playerLabel(playerId, players)}`,
-        value,
-      }));
+    if (transaction.type === 'waiver' || transaction.type === 'free_agent') {
+      for (const [playerId, oldRosterId] of Object.entries(transaction.drops ?? {})) {
+        const value = pointsAfterDrop({ event, playerId, oldRosterId, observations });
+        const managerIds = lookup.ownersByRoster.get(oldRosterId) ?? [];
+        if (value === null || managerIds.length === 0) continue;
+        droppedRows.push(recordRow({
+          key: `${transaction.transaction_id}:${playerId}:${oldRosterId}`,
+          managerIds,
+          managerName: managerName(managerIds, lookup.names),
+          subjectLabel: playerLabel(playerId, players),
+          context: `${season.entry.season} · Week ${event.week} · dropped by ${managerName(managerIds, lookup.names)}`,
+          value: -value,
+        }));
+      }
     }
   }
 
@@ -532,7 +538,8 @@ function addWaiverRows({
     key: `${acquisition.event.transaction.transaction_id}:${acquisition.playerId}:${acquisition.rosterId}`,
     managerIds: acquisition.managerIds,
     managerName: acquisition.managerName,
-    context: `${acquisition.event.season.entry.season} · Week ${acquisition.event.week} · ${playerLabel(acquisition.playerId, players)}`,
+    subjectLabel: playerLabel(acquisition.playerId, players),
+    context: `${acquisition.event.season.entry.season} · Week ${acquisition.event.week} · picked up by ${acquisition.managerName}`,
     value: acquisition.value,
   })));
   rowsById.set('F09', droppedRows);
@@ -540,7 +547,8 @@ function addWaiverRows({
     key: `${acquisition.event.transaction.transaction_id}:${acquisition.playerId}:${acquisition.rosterId}`,
     managerIds: acquisition.managerIds,
     managerName: acquisition.managerName,
-    context: `${acquisition.event.season.entry.season} · Week ${acquisition.event.week} · ${playerLabel(acquisition.playerId, players)} · $${acquisition.bid}`,
+    subjectLabel: playerLabel(acquisition.playerId, players),
+    context: `${acquisition.event.season.entry.season} · Week ${acquisition.event.week} · claimed by ${acquisition.managerName} · $${acquisition.bid}`,
     value: acquisition.value,
   })));
   rowsById.set('F12', [...(rowsById.get('F11') ?? [])]);
@@ -637,66 +645,73 @@ function addDraftRows({
     bySlot.set(key, group);
   }
 
-  for (const pick of picks) {
+  const scoredPicks = picks.flatMap((pick) => {
+    if (pick.round === null || pick.draftSlot === null) return [];
+    const comparable = (bySlot.get(`${pick.round}:${pick.draftSlot}`) ?? [])
+      .filter((other) => other.draftId !== pick.draftId);
+    if (comparable.length === 0) return [];
+    const expected = comparable.reduce((sum, other) => sum + other.points, 0) / comparable.length;
+    return [{ pick, expected, value: pick.points - expected }];
+  });
+
+  for (const { pick, expected, value } of scoredPicks) {
+    const context = `${pick.season.entry.season} · ${draftPickContext(pick)} · ${pick.points.toFixed(1)} pts vs ${expected.toFixed(1)} slot average · ${pick.managerName}`;
     if (pick.keeper === true) {
       rowsById.get('F16')?.push(recordRow({
         key: `${pick.draftId}:${pick.pickNo ?? pick.playerId}`,
         managerIds: pick.managerIds,
         managerName: pick.managerName,
-        context: `${pick.season.entry.season} · ${draftPickContext(pick)} · ${pick.playerName}`,
-        value: pick.points,
+        subjectLabel: pick.playerName,
+        context,
+        value,
       }));
+      continue;
     }
-    if (pick.keeper === true || pick.round === null || pick.draftSlot === null) continue;
-    const comparable = (bySlot.get(`${pick.round}:${pick.draftSlot}`) ?? [])
-      .filter((other) => other.draftId !== pick.draftId);
-    if (comparable.length === 0) continue;
-    const expected = comparable.reduce((sum, other) => sum + other.points, 0) / comparable.length;
-    const difference = pick.points - expected;
-    const context = `${pick.season.entry.season} · ${draftPickContext(pick)} · ${pick.playerName} · ${pick.points.toFixed(1)} pts vs ${expected.toFixed(1)} slot average`;
     rowsById.get('F14')?.push(recordRow({
       key: `${pick.draftId}:${pick.pickNo ?? pick.playerId}`,
       managerIds: pick.managerIds,
       managerName: pick.managerName,
+      subjectLabel: pick.playerName,
       context,
-      value: difference,
+      value,
     }));
-    if (difference < 0) rowsById.get('F15')?.push(recordRow({
+    if (value < 0) rowsById.get('F15')?.push(recordRow({
       key: `${pick.draftId}:${pick.pickNo ?? pick.playerId}`,
       managerIds: pick.managerIds,
       managerName: pick.managerName,
+      subjectLabel: pick.playerName,
       context,
-      value: -difference,
+      value,
     }));
   }
 
-  const career = new Map<string, { points: number; picks: number }>();
-  const draftSeasons = new Map<string, { managerId: string; season: string; points: number; picks: number }>();
-  const positions = new Map<string, { managerId: string; position: string; points: number; picks: number }>();
+  const career = new Map<string, { value: number; picks: number }>();
+  const draftSeasons = new Map<string, { managerId: string; season: string; value: number; picks: number }>();
+  const positions = new Map<string, { managerId: string; position: string; value: number; picks: number }>();
   const namesByManager = new Map<string, string>();
   for (const lookup of lookupBySeason.values()) {
     for (const [managerId, name] of lookup.names) namesByManager.set(managerId, name);
   }
-  for (const pick of picks.filter((item) => item.keeper !== true)) {
+  for (const { pick, value } of scoredPicks.filter(({ pick: item }) => item.keeper !== true)) {
     for (const managerId of pick.managerIds) {
-      const total = career.get(managerId) ?? { points: 0, picks: 0 };
-      total.points += pick.points;
+      const total = career.get(managerId) ?? { value: 0, picks: 0 };
+      total.value += value;
       total.picks += 1;
       career.set(managerId, total);
       const seasonKeyForManager = `${managerId}:${pick.season.entry.season}`;
       const seasonTotal = draftSeasons.get(seasonKeyForManager) ?? {
         managerId,
         season: pick.season.entry.season,
-        points: 0,
+        value: 0,
         picks: 0,
       };
-      seasonTotal.points += pick.points;
+      seasonTotal.value += value;
       seasonTotal.picks += 1;
       draftSeasons.set(seasonKeyForManager, seasonTotal);
       if (pick.position) {
         const positionKey = `${managerId}:${pick.position}`;
-        const positionTotal = positions.get(positionKey) ?? { managerId, position: pick.position, points: 0, picks: 0 };
-        positionTotal.points += pick.points;
+        const positionTotal = positions.get(positionKey) ?? { managerId, position: pick.position, value: 0, picks: 0 };
+        positionTotal.value += value;
         positionTotal.picks += 1;
         positions.set(positionKey, positionTotal);
       }
@@ -709,8 +724,8 @@ function addDraftRows({
       key: managerId,
       managerIds: [managerId],
       managerName: name,
-      context: `${total.picks} non-keeper picks · ${total.points.toFixed(1)} archived points`,
-      value: total.points / total.picks,
+      context: `${total.picks} non-keeper picks · ${total.value.toFixed(1)} total value above slot averages`,
+      value: total.value / total.picks,
     }));
   }
   for (const total of draftSeasons.values()) {
@@ -719,8 +734,8 @@ function addDraftRows({
       key: `${total.managerId}:${total.season}`,
       managerIds: [total.managerId],
       managerName: name,
-      context: `${total.season} · ${total.picks} non-keeper picks · ${total.points.toFixed(1)} archived points`,
-      value: total.points / total.picks,
+      context: `${total.season} · ${total.picks} non-keeper picks · ${total.value.toFixed(1)} total value above slot averages`,
+      value: total.value / total.picks,
     });
     rowsById.get('F18')?.push(row);
     rowsById.get('F19')?.push(row);
@@ -731,8 +746,8 @@ function addDraftRows({
       key: `${total.managerId}:${total.position}`,
       managerIds: [total.managerId],
       managerName: `${name} · ${total.position}`,
-      context: `${total.picks} non-keeper ${total.position} picks · ${total.points.toFixed(1)} archived points`,
-      value: total.points / total.picks,
+      context: `${total.picks} non-keeper ${total.position} picks · ${total.value.toFixed(1)} total value above slot averages`,
+      value: total.value / total.picks,
     }));
   }
 }
