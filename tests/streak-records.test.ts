@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { formatCareerValue } from '../lib/career-records';
 import type { SeasonData } from '../lib/season-data';
 import { calculateStreakRecords } from '../lib/streak-records';
 
@@ -92,6 +93,24 @@ test('does not count an unavailable bracket as a playoff or championship drought
   assert.equal(record(records, 'Championship Drought').rows.find((row) => row.managerIds.includes('manager-c'))?.value, 1);
 });
 
+test('counts the active season in playoff and championship droughts', () => {
+  const champion: SeasonData['winnersBracket'] = [
+    { r: 1, m: 1, t1: 1, t2: 2, w: 1, l: 2, p: 1 },
+  ];
+  const missedPlayoffs: SeasonData['winnersBracket'] = [
+    { r: 1, m: 1, t1: 3, t2: 4, w: 3, l: 4, p: 1 },
+  ];
+  const seasons = [
+    makeSeason({ season: '2023', weeks: [makeWeek([100, 90, 80, 70])], winnersBracket: champion }),
+    makeSeason({ season: '2024', weeks: [makeWeek([100, 90, 80, 70])], winnersBracket: missedPlayoffs }),
+    makeSeason({ season: '2025', weeks: [makeWeek([100, 90, 80, 70])], completedSeason: false }),
+  ];
+  const records = calculateStreakRecords(seasons);
+
+  assert.equal(record(records, 'Playoff Drought').rows.find((row) => row.managerIds.includes('manager-a'))?.value, 2);
+  assert.equal(record(records, 'Championship Drought').rows.find((row) => row.managerIds.includes('manager-a'))?.value, 2);
+});
+
 test('weekly streaks cross adjacent seasons and milestones show career totals', () => {
   const twoWins = [makeWeek([100, 90, 80, 70]), makeWeek([110, 90, 80, 70])];
   const seasons = [
@@ -111,6 +130,7 @@ test('weekly streaks cross adjacent seasons and milestones show career totals', 
   assert.deepEqual([wins?.value, wins?.context], [12, '2023']);
   assert.deepEqual([points?.value, points?.context], [3000, '2023']);
   assert.deepEqual([highScores?.value, highScores?.context], [12, '2023']);
+  assert.equal(formatCareerValue(6316.7, 'rounded-points'), '6,317');
 });
 
 test('ties break win and loss runs, and incomplete bracket finals stay unknown', () => {
