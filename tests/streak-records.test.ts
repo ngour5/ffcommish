@@ -92,7 +92,7 @@ test('does not count an unavailable bracket as a playoff or championship drought
   assert.equal(record(records, 'Championship Drought').rows.find((row) => row.managerIds.includes('manager-c'))?.value, 1);
 });
 
-test('season streaks stop at season boundaries and milestones show their crossing week', () => {
+test('weekly streaks cross adjacent seasons and milestones show career totals', () => {
   const twoWins = [makeWeek([100, 90, 80, 70]), makeWeek([110, 90, 80, 70])];
   const seasons = [
     makeSeason({ season: '2022', weeks: twoWins }),
@@ -100,17 +100,17 @@ test('season streaks stop at season boundaries and milestones show their crossin
   ];
   const records = calculateStreakRecords(seasons);
   const winStreak = record(records, 'Longest Win Streak').rows.find((row) => row.managerIds.includes('manager-a'));
-  assert.equal(winStreak?.value, 2);
+  assert.equal(winStreak?.value, 4);
   assert.equal(record(records, 'Winning-Season Streak').rows.find((row) => row.managerIds.includes('manager-a'))?.value, 2);
 
-  const milestoneSeason = makeSeason({ weeks: Array.from({ length: 10 }, () => makeWeek([250, 90, 80, 70])) });
+  const milestoneSeason = makeSeason({ weeks: Array.from({ length: 12 }, () => makeWeek([250, 90, 80, 70])) });
   const milestones = calculateStreakRecords([milestoneSeason]);
   const wins = record(milestones, 'Win Milestones').rows.find((row) => row.managerIds.includes('manager-a'));
   const points = record(milestones, 'Points Milestones').rows.find((row) => row.managerIds.includes('manager-a'));
   const highScores = record(milestones, 'High-Score Milestones').rows.find((row) => row.managerIds.includes('manager-a'));
-  assert.deepEqual([wins?.value, wins?.context], [10, '2023 · Week 10']);
-  assert.deepEqual([points?.value, points?.context], [2500, '2023 · Week 10']);
-  assert.deepEqual([highScores?.value, highScores?.context], [10, '2023 · Week 10']);
+  assert.deepEqual([wins?.value, wins?.context], [12, '2023']);
+  assert.deepEqual([points?.value, points?.context], [3000, '2023']);
+  assert.deepEqual([highScores?.value, highScores?.context], [12, '2023']);
 });
 
 test('ties break win and loss runs, and incomplete bracket finals stay unknown', () => {
