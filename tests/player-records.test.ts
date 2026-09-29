@@ -63,6 +63,13 @@ test('calculates fantasy player, position, and legal lineup records from roster 
   const records = calculatePlayerRecords({ seasons: [season], players });
 
   assert.equal(records.length, 78);
+  assert.deepEqual([...new Set(records.map((candidate) => candidate.group))].sort(), [
+    'Lineup Management',
+    'Player Performances',
+    'Player Raw Stats',
+    'Position Crowns',
+    'Team Raw Stats',
+  ]);
   assert.equal(record(records, 'Best Player Game').rows[0].subject.label, 'Runner Three');
   assert.equal(record(records, 'Best Player Season').rows[0].value, 50);
   assert.equal(record(records, 'Most Career Player Points').rows[0].subject.label, 'Runner Three');
@@ -154,6 +161,19 @@ test('calculates raw team and player records from weekly stat observations', () 
   assert.equal(record(records, 'Player Career Fumbles').rows[0].value, 1);
   assert.equal(record(records, 'Player Career Rushing Yards').rows[0].subject.label, 'Runner Three');
   assert.equal(record(records, 'Player Career Rushing Yards').rows[0].value, 95);
+
+  const rbRecords = filterPlayerRecords({ records, managerId: 'manager-a', position: 'RB' });
+  const rbRushing = record(rbRecords, 'Career Rushing Yards').rows[0];
+  assert.equal(rbRushing?.value, 75);
+  assert.ok(rbRushing?.subject.kind === 'team');
+  assert.equal(rbRushing.subject.position, 'RB');
+  assert.equal(record(rbRecords, 'Career Passing Yards').rows.length, 0);
+
+  const qbRecords = filterPlayerRecords({ records, managerId: 'manager-a', position: 'QB' });
+  const qbPassing = record(qbRecords, 'Career Passing Yards').rows[0];
+  assert.equal(qbPassing?.value, 550);
+  assert.ok(qbPassing?.subject.kind === 'team');
+  assert.equal(qbPassing.subject.position, 'QB');
 
   const playoffRecords = calculatePlayerRecords({ seasons: [season], players, rawStats, stage: 'playoffs' });
   assert.equal(record(playoffRecords, 'Career Passing Yards').rows[0].value, 300);

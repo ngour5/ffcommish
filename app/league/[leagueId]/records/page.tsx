@@ -5,6 +5,7 @@ import { getSeasonRecords, type SeasonValueFormat } from '@/lib/season-records';
 import { getStreakRecords, type StreakRecordFormat } from '@/lib/streak-records';
 import { filterPlayerRecords, getPlayerRecords, type PlayerRecordFormat } from '@/lib/player-records';
 import { getFrontOfficeRecords, type FrontOfficeRecordFormat } from '@/lib/front-office-records';
+import { recordBookCategoryHref, type RecordBookCategory } from '@/lib/record-book-category-href';
 import { getLeagueChain } from '@/lib/sleeper';
 
 interface Props {
@@ -163,19 +164,21 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
     }));
   }
   const backHref = rootLeagueId === leagueId ? `/league/${leagueId}` : `/league/${leagueId}?rootLeagueId=${rootLeagueId}`;
-  const timeframeParam = timeframe === 'all' ? '' : `&timeframe=${timeframe}`;
-  const managerParam = managerId === 'everyone' ? '' : `&manager=${encodeURIComponent(managerId)}`;
-  const categoryHref = (nextCategory: typeof category) => {
-    const stageParam = stage !== 'all' ? `&stage=${stage}` : '';
-    const positionParam = nextCategory === 'players' && position !== 'all' ? `&position=${encodeURIComponent(position)}` : '';
-    return `/league/${leagueId}/records?rootLeagueId=${encodeURIComponent(rootLeagueId)}${timeframeParam}${managerParam}${stageParam}${positionParam}&category=${nextCategory}`;
-  };
+  const categoryHref = (nextCategory: RecordBookCategory) => recordBookCategoryHref({
+    leagueId,
+    rootLeagueId,
+    category: nextCategory,
+    timeframe,
+    managerId,
+    stage,
+    position,
+  });
   const categoryConfig = {
     career: { label: 'career', groups: ['Winning', 'Scoring', 'Playoffs', 'Hardware', 'Luck & Schedule'] },
     seasons: { label: 'season', groups: ['Best Seasons', 'Lowlights', 'Luck & Schedule'] },
     matchups: { label: 'matchup', groups: ['Scoring, Margins & Drama'] },
     streaks: { label: 'streak and milestone', groups: ['Weekly Streaks', 'Droughts', 'Season Streaks', 'Milestone Wall'] },
-    players: { label: 'player', groups: ['Player Performances', 'Position Crowns', 'Lineup Management', 'Team Raw Stats · Careers', 'Team Raw Stats · Seasons', 'Team Raw Stats · Weeks', 'Player Raw Stats · Careers', 'Player Raw Stats · Seasons', 'Player Raw Stats · Weeks'] },
+    players: { label: 'player', groups: ['Player Performances', 'Position Crowns', 'Lineup Management', 'Team Raw Stats', 'Player Raw Stats'] },
     'front-office': { label: 'front office', groups: ['Activity', 'Trades', 'Waivers & FAAB', 'Draft'] },
   } satisfies Record<typeof category, { label: string; groups: string[] }>;
   const { label: categoryLabel, groups: groupNames } = categoryConfig[category];
@@ -227,6 +230,12 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
         <form action={`/league/${leagueId}/records`} method="get" className={`mb-8 grid gap-3 rounded-2xl border border-gray-700 bg-gray-900 p-4 ${category === 'seasons' || category === 'streaks' || category === 'front-office' ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
           <input type="hidden" name="rootLeagueId" value={rootLeagueId} />
           <input type="hidden" name="category" value={category} />
+          {stage !== 'all' && category !== 'career' && category !== 'matchups' && category !== 'players' ? (
+            <input type="hidden" name="stage" value={stage} />
+          ) : null}
+          {position !== 'all' && category !== 'players' ? (
+            <input type="hidden" name="position" value={position} />
+          ) : null}
           <label className="block">
             <span className="mb-2 block text-[11px] font-bold uppercase tracking-[0.18em] text-gray-500">Timeframe</span>
             <select name="timeframe" defaultValue={timeframe} className="w-full rounded-lg border border-gray-700 bg-gray-800 px-3 py-2.5 text-sm font-medium text-gray-100 outline-none focus:border-green-500">
