@@ -1,8 +1,10 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import type { TeamNotes, PlayerNote, InjuryNote } from '@/lib/writers-notes';
+import type { RankingTeam } from '@/lib/rankings-store';
+import { useOfflineDraft } from './useOfflineDraft';
 
 interface TeamItem {
   rosterId: number;
@@ -22,6 +24,23 @@ interface Props {
   notesByRosterId: Record<number, TeamNotes>;
   viewHref: string;
   isAlreadyPublished?: boolean;
+  serverUpdatedAt: string | null;
+}
+
+function toPayload(teams: TeamItem[]): RankingTeam[] {
+  return teams.map((t, i) => ({
+    rosterId: t.rosterId,
+    rank: i + 1,
+    description: t.description,
+    teamName: t.teamName,
+    owners: t.owners,
+    record: t.record,
+    score: t.score,
+  }));
+}
+
+function formatSavedAt(ms: number): string {
+  return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
 function DeltaBadge({ rank, previousRank }: { rank: number; previousRank: number | null }) {
@@ -149,13 +168,47 @@ function TeamNotesPanel({ notes }: { notes: TeamNotes }) {
   );
 }
 
-export default function RankingsEditor({ leagueId, week, initialTeams, notesByRosterId, viewHref, isAlreadyPublished }: Props) {
+export default function RankingsEditor({ leagueId, week, initialTeams, notesByRosterId, viewHref, isAlreadyPublished, serverUpdatedAt }: Props) {
   const router = useRouter();
   const [teams, setTeams] = useState<TeamItem[]>(initialTeams);
-  const [saving, setSaving] = useState(false);
-  const [status, setStatus] = useState<'idle' | 'draft-saved' | 'published'>('idle');
-  const [error, setError] = useState<string | null>(null);
   const [notesOpen, setNotesOpen] = useState<Record<number, boolean>>({});
+
+  const onPublished = useCallback(() => {
+    setTimeout(() => router.push(viewHref), 800);
+  }, [router, viewHref]);
+
+  const onRestore = useCallback((restored: TeamItem[]) => {
+    setTeams(restored.map((t, i) => ({ ...t, rank: i + 1 })));
+  }, []);
+
+  const {
+    online,
+    saving,
+    status,
+    error,
+    pending,
+    localSavedAt,
+    restorePrompt,
+    restoredFrom,
+    dismissRestoreNotice,
+    save,
+    restore,
+    discardLocal,
+  } = useOfflineDraft<TeamItem>({
+    leagueId,
+    week,
+    teams,
+    serverUpdatedAt,
+    toPayload,
+    onRestore,
+    onPublished,
+  });
+
+  // Throw away this device's copy and fall back to what the server rendered.
+  const useServerVersion = useCallback(() => {
+    discardLocal();
+    setTeams(initialTeams.map((t) => ({ ...t })));
+  }, [discardLocal, initialTeams]);
 
   function moveUp(index: number) {
     if (index === 0) return;
@@ -183,51 +236,22 @@ export default function RankingsEditor({ leagueId, week, initialTeams, notesByRo
     });
   }
 
-  async function save(isDraft: boolean) {
-    setSaving(true);
-    setError(null);
-    try {
-      const res = await fetch('/api/rankings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          leagueId,
-          week,
-          isDraft,
-          teams: teams.map((t, i) => ({
-            rosterId: t.rosterId,
-            rank: i + 1,
-            description: t.description,
-            teamName: t.teamName,
-            owners: t.owners,
-            record: t.record,
-            score: t.score,
-          })),
-        }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error((data as { error?: string }).error ?? 'Failed to save');
-      }
-      if (isDraft) {
-        setStatus('draft-saved');
-      } else {
-        setStatus('published');
-        setTimeout(() => router.push(viewHref), 800);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error');
-    } finally {
-      setSaving(false);
-    }
-  }
-
   return (
     <div>
       <div className="flex items-start justify-between mb-1">
         <div>
           <h1 className="text-3xl font-bold text-green-400 tracking-tight">Week {week} Rankings</h1>
-          <p className="text-sm text-gray-500 mt-1">Draft</p>
+          <div className="flex items-center gap-2 mt-1">
+            <p className="text-sm text-gray-500">Draft</p>
+            {!online && (
+              <span className="text-xs font-medium text-amber-400 bg-amber-400/10 border border-amber-400/30 rounded-full px-2 py-0.5">
+                Offline
+              </span>
+            )}
+            {online && localSavedAt !== null && !pending && (
+              <span className="text-xs text-gray-600">Saved on this device {formatSavedAt(localSavedAt)}</span>
+            )}
+          </div>
         </div>
         <div className="flex items-center gap-2 mt-1">
           <button
@@ -246,6 +270,59 @@ export default function RankingsEditor({ leagueId, week, initialTeams, notesByRo
           </button>
         </div>
       </div>
+
+      {pending && (
+        <p className="mt-2 text-sm text-amber-400">
+          {pending.isDraft ? 'Draft' : 'Publish'} saved on this device — it will go through automatically
+          once you&apos;re back online. Safe to close this tab.
+        </p>
+      )}
+
+      {restorePrompt?.conflict && (
+        <div className="mt-3 rounded-lg border border-amber-400/30 bg-amber-400/10 px-4 py-3 flex items-start justify-between gap-4">
+          <p className="text-sm text-amber-200">
+            This device has unsent changes from {formatSavedAt(restorePrompt.draft.savedAt)}, but a newer
+            version was saved elsewhere since. Restoring replaces it.
+          </p>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={restore}
+              className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-gray-900 font-medium rounded-md text-xs transition-colors"
+            >
+              Restore mine
+            </button>
+            <button
+              onClick={useServerVersion}
+              className="px-3 py-1.5 bg-gray-700 hover:bg-gray-600 text-gray-200 font-medium rounded-md text-xs transition-colors"
+            >
+              Keep saved version
+            </button>
+          </div>
+        </div>
+      )}
+
+      {restoredFrom !== null && (
+        <div className="mt-3 rounded-lg border border-gray-700 bg-gray-800 px-4 py-2.5 flex items-center justify-between gap-4">
+          <p className="text-sm text-gray-300">
+            Restored unsent changes from this device ({formatSavedAt(restoredFrom)}).
+          </p>
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              onClick={useServerVersion}
+              className="text-xs text-gray-500 hover:text-green-400 transition-colors"
+            >
+              Use saved version
+            </button>
+            <button
+              onClick={dismissRestoreNotice}
+              className="text-xs text-gray-600 hover:text-gray-300 transition-colors"
+              aria-label="Dismiss"
+            >
+              &#10005;
+            </button>
+          </div>
+        </div>
+      )}
 
       {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
 
