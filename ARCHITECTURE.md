@@ -89,6 +89,8 @@ components/
     WeekTabs.tsx                     # Horizontal pill tabs for selecting a ranked week
     TeamCard.tsx                     # Team row: rank, team name, owners (each linked separately; "&"-joined for co-owned teams), record + win/loss streak, score, delta, description
     RankingsEditor.tsx               # Reorder, edit descriptions, save draft/publish
+    useOfflineDraft.ts               # Local-first save: mirrors edits to localStorage, queues a
+                                     #   save that could not reach the server, replays it on reconnect
     WritersNotes.tsx                 # Collapsible reference panel
     SheetImporter.tsx                # File upload UI for .xlsx / .csv import
   team/
@@ -111,6 +113,8 @@ lib/
   leagues.ts                         # getLeagueWithFlag / getLeaguesByIds — fetch by league ID + commissioner flag
   recent-leagues.ts                  # read/write the recent_leagues cookie (server-only)
   rankings-store.ts                  # Prisma-backed LeagueRanking CRUD
+  offline-draft.ts                   # localStorage layer for in-progress rankings drafts, keyed by
+                                     #   (leagueId, week); records a `pending` save awaiting reconnect
   rankings.ts                        # buildRankingEntries(): LeagueRanking snapshot + current win/loss streak
   streaks.ts                         # buildStreaks(): trailing W/L run per roster through a week (a tie ends a streak)
   matchups.ts                        # matchupPairs() / getMatchupsThroughWeek() — shared weekly matchup pairing
@@ -138,6 +142,17 @@ prisma/
 - **`LeagueRanking`** — `{ leagueId, week }` unique; `data: Json` stores `{ teams, isDraft }`; `authorId` FK to `User`. Indexed on `leagueId` for `getAllRankedWeeks`. Each team carries `owners: string[]` (co-owned teams from a sheet import — e.g. an owner cell `"Alice & Bob"` — are stored as `["Alice", "Bob"]`); older rows with a single `ownerName` string are normalized on read.
 
 `lib/rankings-store.ts` upserts on `(leagueId, week)` and always attributes the row to the current session's `User.id`.
+
+## Offline rankings drafts
+
+The editor is local-first. `lib/offline-draft.ts` keeps one `localStorage` record per `(leagueId, week)` — the editor's teams, a `savedAt` stamp, the server `updatedAt` the session started from, and a `pending` save the user asked for that has not reached the server yet. `components/rankings/useOfflineDraft.ts` drives it:
+
+- Every edit is mirrored to the device (400ms debounce), so work survives a dropped connection or a closed tab.
+- **Save draft** / **Publish** write locally first, then POST. A network failure keeps the save queued and tells the user; a **server rejection** (401/403/bad payload) clears the queue instead of retrying forever, but keeps the local copy.
+- A queued save is replayed on the window `online` event and on next mount of the editor.
+- On mount, a local copy newer than the server's is restored automatically (with a dismissible notice and a "use saved version" escape). If the server row is *newer* than the local copy — saved from another device — nothing is overwritten silently; the user picks which one wins.
+
+The page itself still needs a connection to load — there is no service worker, so this covers "online when the page loaded, offline while writing", not a cold offline start.
 
 ## Survivor edge cases
 

@@ -157,6 +157,7 @@ export default async function RankingsPage({ params, searchParams }: Props) {
             notesByRosterId={notesByRosterId}
             viewHref={viewHref}
             isAlreadyPublished={isAlreadyPublished}
+            serverUpdatedAt={draftData?.updatedAt ?? null}
           />
         </div>
       </main>
