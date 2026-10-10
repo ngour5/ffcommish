@@ -1,4 +1,5 @@
 import { getRankings } from './rankings-store';
+import { buildStreaks, type Streak } from './streaks';
 
 export interface TeamRankingEntry {
   rosterId: number;
@@ -10,15 +11,18 @@ export interface TeamRankingEntry {
   record: string;
   score: number;
   description: string;
+  streak: Streak | null;
 }
 
 export async function buildRankingEntries(
   leagueId: string,
   week: number,
 ): Promise<TeamRankingEntry[]> {
-  const [current, previous] = await Promise.all([
+  // A week's ranking reflects results through the prior week, so the streak does too.
+  const [current, previous, streaks] = await Promise.all([
     getRankings(leagueId, week),
     getRankings(leagueId, week - 1),
+    buildStreaks(leagueId, week - 1),
   ]);
   if (!current) return [];
 
@@ -41,6 +45,7 @@ export async function buildRankingEntries(
         record: t.record ?? '—',
         score: t.score ?? 0,
         description: t.description,
+        streak: streaks.get(t.rosterId) ?? null,
       };
     })
     .sort((a, b) => a.rank - b.rank);

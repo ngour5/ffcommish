@@ -6,10 +6,10 @@ A web app for writing and sharing weekly fantasy football power rankings, synced
 
 - Paste a Sleeper league ID on the home page to add it to your list. Recent leagues persist in a browser cookie, so they stick around across visits — no sign-in required.
 - Sign in with Google and link a Sleeper username on `/account` to get the commissioner badge (and edit access) on leagues where you're the owner.
-- **Power Rankings** — write weekly rankings with commentary and share a read-only, public link with leaguemates. Viewers can browse past weeks via the week tabs; commissioners get a ⋮ menu to edit, delete, add weeks, and import from a spreadsheet.
+- **Power Rankings** — write weekly rankings with commentary and share a read-only, public link with leaguemates. Each team card shows its rank movement and current win/loss streak. Viewers can browse past weeks via the week tabs; commissioners get a ⋮ menu to edit, delete, add weeks, and import from a spreadsheet.
 - **Team Home** — click a team name in the rankings to see the owner, league, a per-season year nav, and a chart of that team's rank per week.
 - **Survivor** — auto-computes weekly eliminations from Sleeper matchup data. Each week the lowest-scoring remaining team is knocked out; eliminations only lock in once Sleeper marks the week finalized (typically Tuesday morning), so mid-week the page shows "awaiting scores".
-- **Writer's Notes** — collapsible reference panel on the edit page: top/bottom starters, top bench player, and injury flags per team.
+- **Writer's Notes** — collapsible reference panel on the edit page: the week's opponent (record and final score), next week's opponent with their record and a projected score, top/bottom starters, top bench player, and injury flags per team. Projections sum per-player Sleeper projections for each team's currently-set starters, scored with the league's own scoring settings; if the projection feed is unavailable the panel falls back to season scoring averages and labels them `avg` instead of `proj`.
 
 ## Access model
 

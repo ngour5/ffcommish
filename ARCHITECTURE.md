@@ -7,7 +7,7 @@
 | Framework | Next.js (App Router) | Folder = route, `page.tsx` = page, `layout.tsx` = wrapper |
 | Language | TypeScript | Shared types across Sleeper API responses and Prisma models |
 | Styling | Tailwind CSS | Utility classes in JSX, dark theme, green accents |
-| External data | Sleeper API | Public read-only REST at `https://api.sleeper.app/v1` |
+| External data | Sleeper API | Public read-only REST at `https://api.sleeper.app/v1`, plus one **undocumented** projections endpoint (see below) |
 | Persistence | Postgres (Neon) via Prisma | Users, Auth.js sessions/accounts, and `LeagueRanking` rows |
 | Auth | Auth.js v5 + Google OAuth | Database-strategy sessions; Prisma adapter |
 | Hosting | Vercel | Neon attached via the Vercel integration |
@@ -42,7 +42,7 @@ Sleeper API
             ├── app/api/user/sleeper-username/route.ts (resolve + persist)
             ├── app/actions/recent-leagues.ts        (server actions to add/remove league IDs from cookie)
             ├── lib/leagues.ts                       (getLeagueWithFlag / getLeaguesByIds)
-            └── lib/rankings.ts, survivor.ts, writers-notes.ts
+            └── lib/rankings.ts, survivor.ts, writers-notes.ts, streaks.ts
                 (called directly from server components)
 
 Postgres (Neon) via Prisma
@@ -52,7 +52,8 @@ Postgres (Neon) via Prisma
     └── lib/rankings-store.ts                        (LeagueRanking read/write/delete/list)
             │
             └── lib/rankings.ts                      (reads stored teams into TeamRankingEntry[];
-                                                      DB is the source of truth in view mode)
+                                                      DB is the source of truth for rank/record/score in
+                                                      view mode; the streak is layered on from Sleeper)
 ```
 
 ## Project structure
@@ -86,7 +87,7 @@ components/
   rankings/
     CommissionerMenu.tsx             # ⋮ dropdown: Edit Week, Delete Week, + New Week, Import
     WeekTabs.tsx                     # Horizontal pill tabs for selecting a ranked week
-    TeamCard.tsx                     # Team row: rank, team name, owners (each linked separately; "&"-joined for co-owned teams), record, score, delta, description
+    TeamCard.tsx                     # Team row: rank, team name, owners (each linked separately; "&"-joined for co-owned teams), record + win/loss streak, score, delta, description
     RankingsEditor.tsx               # Reorder, edit descriptions, save draft/publish
     WritersNotes.tsx                 # Collapsible reference panel
     SheetImporter.tsx                # File upload UI for .xlsx / .csv import
@@ -100,15 +101,25 @@ components/
 
 lib/
   sleeper.ts                         # Sleeper API client (typed fetch wrappers)
+  sleeper-projections.ts             # ⚠️ UNDOCUMENTED endpoint: api.sleeper.app/projections/nfl/{season}/{week}
+                                     #   (NOT under /v1). getWeeklyProjections() scores projected stat lines
+                                     #   with the league's own scoring_settings, so custom scoring works;
+                                     #   degrades to an empty map instead of throwing — callers must fall back
   db.ts                              # PrismaClient singleton (dev hot-reload safe)
   auth-config.ts                     # Auth.js config (Google provider, PrismaAdapter, session callback)
   auth.ts                            # isLeagueCommissioner() using session.sleeperUserId
   leagues.ts                         # getLeagueWithFlag / getLeaguesByIds — fetch by league ID + commissioner flag
   recent-leagues.ts                  # read/write the recent_leagues cookie (server-only)
   rankings-store.ts                  # Prisma-backed LeagueRanking CRUD
-  rankings.ts                        # buildRankingEntries(): reads LeagueRanking snapshot only (no Sleeper calls)
+  rankings.ts                        # buildRankingEntries(): LeagueRanking snapshot + current win/loss streak
+  streaks.ts                         # buildStreaks(): trailing W/L run per roster through a week (a tie ends a streak)
+  matchups.ts                        # matchupPairs() / getMatchupsThroughWeek() — shared weekly matchup pairing
   survivor.ts                        # computeSurvivorState()
-  writers-notes.ts                   # buildWritersNotes(): per-team starter/bench/injury summary (edit mode only)
+  writers-notes.ts                   # buildWritersNotes(): per-team matchup, starter/bench/injury summary (edit mode only)
+                                     #   records + scoring averages tallied from weeks 1..W; next week's
+                                     #   projection sums per-player projections over the currently-set starters
+                                     #   (Sleeper echoes today's lineup for every future week), falling back to
+                                     #   points-per-game when the projection feed is unavailable
   player-history.ts                  # buildPlayerHistory(): aggregates drafted + picked-up NFL
                                      #   players for an owner across the league chain (Sleeper drafts
                                      #   + weekly transactions)
