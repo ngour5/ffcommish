@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import type { TeamNotes, PlayerNote, InjuryNote } from '@/lib/writers-notes';
 
@@ -50,11 +50,56 @@ function InjuryPill({ inj }: { inj: InjuryNote }) {
   );
 }
 
+function NotesRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex gap-2 text-xs flex-wrap">
+      <span className="text-gray-500 uppercase tracking-wide shrink-0">{label}:</span>
+      <span className="text-gray-300">{children}</span>
+    </div>
+  );
+}
+
 function TeamNotesPanel({ notes }: { notes: TeamNotes }) {
-  const hasAnything = notes.topStarters.length > 0 || notes.bottomStarters.length > 0 || notes.topBench || notes.injuries.length > 0;
+  const hasAnything = notes.opponent !== null || notes.nextMatchup !== null || notes.topStarters.length > 0 || notes.bottomStarters.length > 0 || notes.topBench || notes.injuries.length > 0;
   if (!hasAnything) return <p className="text-xs text-gray-500 italic">No notes for this team.</p>;
+  const next = notes.nextMatchup;
+  const unprojected = next ? next.unprojectedStarters + next.unprojectedOpponentStarters : 0;
   return (
     <div className="flex flex-col gap-1">
+      {notes.opponent && (
+        <NotesRow label="Opponent">
+          {notes.opponent.ownerName}{' '}
+          <span className="text-gray-500">({notes.opponent.record})</span>{' '}
+          <span className="text-green-400">
+            {notes.score.toFixed(1)}&ndash;{notes.opponent.score.toFixed(1)}
+          </span>{' '}
+          <span className="text-gray-500">
+            {notes.score > notes.opponent.score ? 'W' : notes.score < notes.opponent.score ? 'L' : 'T'}
+          </span>
+        </NotesRow>
+      )}
+      {next && (
+        <NotesRow label={`Week ${next.week}`}>
+          {next.opponent ? (
+            <>
+              vs {next.opponent.ownerName}{' '}
+              <span className="text-gray-500">({next.opponent.record})</span>{' '}
+              <span className="text-gray-400">
+                {next.projectionSource === 'lineup' ? 'proj' : 'avg'}{' '}
+                {next.projectedScore.toFixed(1)}&ndash;{next.projectedOpponentScore.toFixed(1)}
+              </span>
+              {unprojected > 0 && (
+                <span className="text-amber-400" title="Starters with no projection (bye or unprojected) count as 0">
+                  {' '}
+                  &#9888; {unprojected} unprojected
+                </span>
+              )}
+            </>
+          ) : (
+            <span className="text-gray-500">No opponent scheduled</span>
+          )}
+        </NotesRow>
+      )}
       {notes.topStarters.length > 0 && (
         <div className="flex gap-2 text-xs flex-wrap">
           <span className="text-gray-500 uppercase tracking-wide shrink-0">Top:</span>

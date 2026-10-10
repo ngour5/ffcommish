@@ -241,6 +241,8 @@ export interface League {
     playoff_week_start?: number;
     playoff_teams?: number;
   };
+  /** Stat-key-to-weight map; shares key names with projection/stat lines. */
+  scoring_settings?: Record<string, number>;
   roster_positions?: string[];
 }
 
