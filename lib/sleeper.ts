@@ -240,6 +240,10 @@ export interface League {
   settings?: {
     playoff_week_start?: number;
     playoff_teams?: number;
+    playoff_round_type?: number;
+    playoff_seed_type?: number;
+    league_average_match?: number;
+    divisions?: number | null;
   };
   /** Stat-key-to-weight map; shares key names with projection/stat lines. */
   scoring_settings?: Record<string, number>;
@@ -322,6 +326,7 @@ export interface Roster {
     ties: number;
     fpts: number;
     fpts_decimal: number;
+    division?: number;
   };
 }
 

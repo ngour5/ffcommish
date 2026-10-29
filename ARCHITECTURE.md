@@ -78,6 +78,8 @@ app/
                                      #   (from recent_leagues cookie), Power Rankings accordion
                                      #   with year nav + interactive rank-over-season chart
     survivor/page.tsx                # Survivor pool: auto-computed from Sleeper matchups
+    season-value/page.tsx            # Monte Carlo season EV: payout + vig inputs (synced to the URL),
+                                     #   per-team playoff/placement odds and fair value / bid / ask
 
 components/
   UserMenu.tsx                       # "Sign in with Google" / avatar dropdown with "Sign out"
@@ -93,6 +95,8 @@ components/
                                      #   save that could not reach the server, replays it on reconnect
     WritersNotes.tsx                 # Collapsible reference panel
     SheetImporter.tsx                # File upload UI for .xlsx / .csv import
+  season-value/
+    SeasonValueView.tsx              # Client view: payout/model inputs, re-runs the simulation in the browser
   team/
     RankingChart.tsx                 # Client SVG line chart of rank per week with hover tooltip
                                      #   (team name, record, score for the hovered week)
@@ -119,6 +123,9 @@ lib/
   streaks.ts                         # buildStreaks(): trailing W/L run per roster through a week (a tie ends a streak)
   matchups.ts                        # matchupPairs() / getMatchupsThroughWeek() — shared weekly matchup pairing
   survivor.ts                        # computeSurvivorState()
+  season-sim.ts                      # Season simulator: shrunk weekly score expectations, remaining schedule,
+                                     #   Sleeper seeding (division winners first) and bracket walk
+                                     #   (byes, re-seeding, 3rd/5th place games, decided playoff games)
   writers-notes.ts                   # buildWritersNotes(): per-team matchup, starter/bench/injury summary (edit mode only)
                                      #   records + scoring averages tallied from weeks 1..W; next week's
                                      #   projection sums per-player projections over the currently-set starters
