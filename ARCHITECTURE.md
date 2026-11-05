@@ -122,7 +122,12 @@ lib/
   rankings-store.ts                  # Prisma-backed LeagueRanking CRUD
   offline-draft.ts                   # localStorage layer for in-progress rankings drafts, keyed by
                                      #   (leagueId, week); records a `pending` save awaiting reconnect
-  rankings.ts                        # buildRankingEntries(): LeagueRanking snapshot + current win/loss streak
+  rankings.ts                        # buildRankingEntries(): LeagueRanking snapshot + current win/loss streak;
+                                     #   team names/owners re-resolved from Sleeper, not read from the snapshot
+  team-identity.ts                   # teamIdentities(): rosterId → current team name + owners, live from
+                                     #   Sleeper. Saved rankings store the name as of the week they were
+                                     #   written, so display always prefers this; the stored copy is the
+                                     #   fallback for synthetic roster IDs (spreadsheet imports)
   streaks.ts                         # buildStreaks(): trailing W/L run per roster through a week (a tie ends a streak)
   matchups.ts                        # matchupPairs() / getMatchupsThroughWeek() — shared weekly matchup pairing
   survivor.ts                        # computeSurvivorState()
