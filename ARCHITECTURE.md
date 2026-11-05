@@ -88,7 +88,10 @@ components/
     CommissionerMenu.tsx             # ⋮ dropdown: Edit Week, Delete Week, + New Week, Import
     WeekTabs.tsx                     # Horizontal pill tabs for selecting a ranked week
     TeamCard.tsx                     # Team row: rank, team name, owners (each linked separately; "&"-joined for co-owned teams), record + win/loss streak, score, delta, description
-    RankingsEditor.tsx               # Reorder, edit descriptions, save draft/publish
+    RankingsEditor.tsx               # Reorder, edit descriptions, save draft/publish; shows the same
+                                     #   win/loss streak badge as TeamCard (passed in separately from the
+                                     #   editable team list, so a restored offline draft can't carry a stale one)
+    StreakBadge.tsx                  # W3 / L2 badge shared by TeamCard and RankingsEditor
     useOfflineDraft.ts               # Local-first save: mirrors edits to localStorage, queues a
                                      #   save that could not reach the server, replays it on reconnect
     WritersNotes.tsx                 # Collapsible reference panel
@@ -107,6 +110,10 @@ lib/
                                      #   (NOT under /v1). getWeeklyProjections() scores projected stat lines
                                      #   with the league's own scoring_settings, so custom scoring works;
                                      #   degrades to an empty map instead of throwing — callers must fall back
+  nfl-schedule.ts                    # ⚠️ UNDOCUMENTED endpoint: api.sleeper.app/schedule/nfl/regular/{season}
+                                     #   (NOT under /v1; returns the whole season, the ?week param is ignored).
+                                     #   getSeasonSchedule() + byeTeams(): Sleeper has no bye field anywhere, so a
+                                     #   bye is inferred as "no game that week"; degrades to no byes, never throws
   db.ts                              # PrismaClient singleton (dev hot-reload safe)
   auth-config.ts                     # Auth.js config (Google provider, PrismaAdapter, session callback)
   auth.ts                            # isLeagueCommissioner() using session.sleeperUserId
@@ -123,7 +130,8 @@ lib/
                                      #   records + scoring averages tallied from weeks 1..W; next week's
                                      #   projection sums per-player projections over the currently-set starters
                                      #   (Sleeper echoes today's lineup for every future week), falling back to
-                                     #   points-per-game when the projection feed is unavailable
+                                     #   points-per-game when the projection feed is unavailable; also lists
+                                     #   rostered players on bye that week and the next (starters first)
   player-history.ts                  # buildPlayerHistory(): aggregates drafted + picked-up NFL
                                      #   players for an owner across the league chain (Sleeper drafts
                                      #   + weekly transactions)
