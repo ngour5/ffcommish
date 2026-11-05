@@ -1,12 +1,23 @@
 import { getLeague, getLeagueRosters, getLeagueUsers, getLeagueMatchups, getPlayers, type Matchup } from './sleeper';
 import { matchupPairs, getMatchupsThroughWeek } from './matchups';
 import { getWeeklyProjections } from './sleeper-projections';
+import { byeTeams, getSeasonSchedule } from './nfl-schedule';
 
 export interface PlayerNote {
   playerId: string;
   name: string;
   position: string;
   points: number;
+}
+
+export interface ByeNote {
+  playerId: string;
+  name: string;
+  position: string;
+  /** NFL team abbreviation that was idle. */
+  team: string;
+  /** Whether the player was in the lineup for the week the bye falls in. */
+  starter: boolean;
 }
 
 export interface InjuryNote {
@@ -50,6 +61,10 @@ export interface TeamNotes {
   bottomStarters: PlayerNote[];
   topBench: PlayerNote | null;
   injuries: InjuryNote[];
+  /** Rostered players whose NFL team was idle in the week being written up. */
+  byesThisWeek: ByeNote[];
+  /** Rostered players whose NFL team is idle the following week. */
+  byesNextWeek: ByeNote[];
 }
 
 interface RosterTally {
@@ -126,11 +141,13 @@ export async function buildWritersNotes(
     getPlayers(),
   ]);
 
-  const projections = await getWeeklyProjections(
-    league.season,
-    week + 1,
-    league.scoring_settings,
-  );
+  const [projections, schedule] = await Promise.all([
+    getWeeklyProjections(league.season, week + 1, league.scoring_settings),
+    getSeasonSchedule(league.season),
+  ]);
+
+  const byesThisWeekTeams = byeTeams(schedule, week);
+  const byesNextWeekTeams = byeTeams(schedule, week + 1);
 
   const matchups = weeklyMatchups[week - 1] ?? [];
 
@@ -229,6 +246,33 @@ export async function buildWritersNotes(
       })
       .filter((n): n is InjuryNote => n !== null);
 
+    // A starter on bye is the headline (an unfilled slot scoring zero), so
+    // starters lead each list; within a group, Sleeper's roster order stands.
+    const byeNotes = (idleTeams: Set<string>, starterIds: Set<string>): ByeNote[] => {
+      if (idleTeams.size === 0) return [];
+      const notes = matchup.players
+        .map((id) => {
+          const p = players[id];
+          const team = p?.team;
+          if (!team || !idleTeams.has(team)) return null;
+          return {
+            playerId: id,
+            name: p.full_name ?? id,
+            position: p.position ?? '?',
+            team,
+            starter: starterIds.has(id),
+          };
+        })
+        .filter((n): n is ByeNote => n !== null);
+      return [...notes.filter((n) => n.starter), ...notes.filter((n) => !n.starter)];
+    };
+
+    const byesThisWeek = byeNotes(byesThisWeekTeams, starterSet);
+    const byesNextWeek = byeNotes(
+      byesNextWeekTeams,
+      new Set(nextStarters.get(matchup.roster_id) ?? []),
+    );
+
     const opponentMatchup = opponentThisWeek.get(matchup.roster_id);
     const opponent: OpponentNote | null = opponentMatchup
       ? {
@@ -274,6 +318,8 @@ export async function buildWritersNotes(
       bottomStarters,
       topBench,
       injuries,
+      byesThisWeek,
+      byesNextWeek,
     });
   }
 

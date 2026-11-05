@@ -2,8 +2,10 @@
 
 import { useCallback, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import type { TeamNotes, PlayerNote, InjuryNote } from '@/lib/writers-notes';
+import type { TeamNotes, PlayerNote, InjuryNote, ByeNote } from '@/lib/writers-notes';
 import type { RankingTeam } from '@/lib/rankings-store';
+import type { Streak } from '@/lib/streaks';
+import StreakBadge from './StreakBadge';
 import { useOfflineDraft } from './useOfflineDraft';
 
 interface TeamItem {
@@ -22,6 +24,11 @@ interface Props {
   week: number;
   initialTeams: TeamItem[];
   notesByRosterId: Record<number, TeamNotes>;
+  /**
+   * Streaks stay out of `initialTeams` on purpose: they're derived from results,
+   * not edited, so a draft restored from this device never carries a stale one.
+   */
+  streaksByRosterId: Record<number, Streak>;
   viewHref: string;
   isAlreadyPublished?: boolean;
   serverUpdatedAt: string | null;
@@ -69,6 +76,15 @@ function InjuryPill({ inj }: { inj: InjuryNote }) {
   );
 }
 
+function ByePill({ bye }: { bye: ByeNote }) {
+  return (
+    <span className={bye.starter ? 'text-amber-400' : undefined}>
+      {bye.name} <span className="text-gray-500">({bye.position} &middot; {bye.team})</span>
+      {bye.starter && <span className="text-gray-500"> started</span>}
+    </span>
+  );
+}
+
 function NotesRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex gap-2 text-xs flex-wrap">
@@ -78,8 +94,24 @@ function NotesRow({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function TeamNotesPanel({ notes }: { notes: TeamNotes }) {
-  const hasAnything = notes.opponent !== null || notes.nextMatchup !== null || notes.topStarters.length > 0 || notes.bottomStarters.length > 0 || notes.topBench || notes.injuries.length > 0;
+/** Dot-separated run of pills that wraps within the notes panel. */
+function PillList<T>({ items, keyOf, render }: { items: T[]; keyOf: (item: T) => string; render: (item: T) => ReactNode }) {
+  return (
+    // inline-flex so the list wraps internally while still sitting inside the
+    // row's inline text wrapper.
+    <span className="inline-flex flex-wrap gap-x-3">
+      {items.map((item, i) => (
+        <span key={keyOf(item)}>
+          {i > 0 && <span className="text-gray-600 mr-3">&middot;</span>}
+          {render(item)}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function TeamNotesPanel({ notes, week }: { notes: TeamNotes; week: number }) {
+  const hasAnything = notes.opponent !== null || notes.nextMatchup !== null || notes.topStarters.length > 0 || notes.bottomStarters.length > 0 || notes.topBench || notes.injuries.length > 0 || notes.byesThisWeek.length > 0 || notes.byesNextWeek.length > 0;
   if (!hasAnything) return <p className="text-xs text-gray-500 italic">No notes for this team.</p>;
   const next = notes.nextMatchup;
   const unprojected = next ? next.unprojectedStarters + next.unprojectedOpponentStarters : 0;
@@ -120,55 +152,40 @@ function TeamNotesPanel({ notes }: { notes: TeamNotes }) {
         </NotesRow>
       )}
       {notes.topStarters.length > 0 && (
-        <div className="flex gap-2 text-xs flex-wrap">
-          <span className="text-gray-500 uppercase tracking-wide shrink-0">Top:</span>
-          <span className="text-gray-300 flex flex-wrap gap-x-3">
-            {notes.topStarters.map((p, i) => (
-              <span key={p.playerId}>
-                {i > 0 && <span className="text-gray-600 mr-3">·</span>}
-                <PlayerPill p={p} />
-              </span>
-            ))}
-          </span>
-        </div>
+        <NotesRow label="Top">
+          <PillList items={notes.topStarters} keyOf={(p) => p.playerId} render={(p) => <PlayerPill p={p} />} />
+        </NotesRow>
       )}
       {notes.bottomStarters.length > 0 && (
-        <div className="flex gap-2 text-xs flex-wrap">
-          <span className="text-gray-500 uppercase tracking-wide shrink-0">Bottom:</span>
-          <span className="text-gray-300 flex flex-wrap gap-x-3">
-            {notes.bottomStarters.map((p, i) => (
-              <span key={p.playerId}>
-                {i > 0 && <span className="text-gray-600 mr-3">·</span>}
-                <PlayerPill p={p} />
-              </span>
-            ))}
-          </span>
-        </div>
+        <NotesRow label="Bottom">
+          <PillList items={notes.bottomStarters} keyOf={(p) => p.playerId} render={(p) => <PlayerPill p={p} />} />
+        </NotesRow>
       )}
       {notes.topBench && (
-        <div className="flex gap-2 text-xs">
-          <span className="text-gray-500 uppercase tracking-wide shrink-0">Best bench:</span>
-          <span className="text-gray-300"><PlayerPill p={notes.topBench} /></span>
-        </div>
+        <NotesRow label="Best bench">
+          <PlayerPill p={notes.topBench} />
+        </NotesRow>
       )}
       {notes.injuries.length > 0 && (
-        <div className="flex gap-2 text-xs flex-wrap">
-          <span className="text-gray-500 uppercase tracking-wide shrink-0">Injuries:</span>
-          <span className="flex flex-wrap gap-x-3">
-            {notes.injuries.map((inj, i) => (
-              <span key={inj.playerId}>
-                {i > 0 && <span className="text-gray-600 mr-3">·</span>}
-                <InjuryPill inj={inj} />
-              </span>
-            ))}
-          </span>
-        </div>
+        <NotesRow label="Injuries">
+          <PillList items={notes.injuries} keyOf={(inj) => inj.playerId} render={(inj) => <InjuryPill inj={inj} />} />
+        </NotesRow>
+      )}
+      {notes.byesThisWeek.length > 0 && (
+        <NotesRow label={`On bye wk ${week}`}>
+          <PillList items={notes.byesThisWeek} keyOf={(b) => b.playerId} render={(b) => <ByePill bye={b} />} />
+        </NotesRow>
+      )}
+      {notes.byesNextWeek.length > 0 && (
+        <NotesRow label={`On bye wk ${week + 1}`}>
+          <PillList items={notes.byesNextWeek} keyOf={(b) => b.playerId} render={(b) => <ByePill bye={b} />} />
+        </NotesRow>
       )}
     </div>
   );
 }
 
-export default function RankingsEditor({ leagueId, week, initialTeams, notesByRosterId, viewHref, isAlreadyPublished, serverUpdatedAt }: Props) {
+export default function RankingsEditor({ leagueId, week, initialTeams, notesByRosterId, streaksByRosterId, viewHref, isAlreadyPublished, serverUpdatedAt }: Props) {
   const router = useRouter();
   const [teams, setTeams] = useState<TeamItem[]>(initialTeams);
   const [notesOpen, setNotesOpen] = useState<Record<number, boolean>>({});
@@ -357,6 +374,7 @@ export default function RankingsEditor({ leagueId, week, initialTeams, notesByRo
                 <div className="flex items-center gap-3 flex-wrap">
                   <span className="font-bold text-white">{team.teamName}</span>
                   <span className="text-sm text-gray-400">{team.record}</span>
+                  <StreakBadge streak={streaksByRosterId[team.rosterId] ?? null} />
                 </div>
                 <div className="flex items-center gap-3 mt-0.5 flex-wrap">
                   {team.owners.length > 0 && team.owners.join(' & ') !== team.teamName && (
@@ -385,7 +403,8 @@ export default function RankingsEditor({ leagueId, week, initialTeams, notesByRo
                     </button>
                     {isNotesOpen && (
                       <div className="mt-2">
-                        <TeamNotesPanel notes={notes} />
+                        {/* Notes describe the week that was just played. */}
+                        <TeamNotesPanel notes={notes} week={week - 1} />
                       </div>
                     )}
                   </div>

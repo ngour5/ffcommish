@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { TeamRankingEntry } from '@/lib/rankings';
-import type { Streak } from '@/lib/streaks';
+import StreakBadge from './StreakBadge';
 
 interface Props {
   entry: TeamRankingEntry;
@@ -14,18 +14,6 @@ function DeltaBadge({ rank, previousRank }: { rank: number; previousRank: number
   if (delta > 0) return <span className="delta-in text-xs font-semibold text-green-400">&#9650; {delta}</span>;
   if (delta < 0) return <span className="delta-in text-xs font-semibold text-red-400">&#9660; {Math.abs(delta)}</span>;
   return <span className="delta-in text-xs font-medium text-gray-500">&#8212;</span>;
-}
-
-function StreakBadge({ streak }: { streak: Streak | null }) {
-  if (streak === null) return null;
-  const tone = streak.result === 'W' ? 'text-green-400' : 'text-red-400';
-  // ml-1 (4px) on top of the title row's gap-3 (12px) sits the streak 16px right of the record.
-  return (
-    <span className={`ml-1 text-xs font-semibold ${tone}`} title={`${streak.length}-game ${streak.result === 'W' ? 'win' : 'loss'} streak`}>
-      {streak.result}
-      {streak.length}
-    </span>
-  );
 }
 
 export default function TeamCard({ entry, leagueId, rootLeagueId }: Props) {

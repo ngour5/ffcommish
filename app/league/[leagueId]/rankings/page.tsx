@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { getAllRankedWeeks, getRankings } from '@/lib/rankings-store';
 import { buildRankingEntries } from '@/lib/rankings';
+import { buildStreaks } from '@/lib/streaks';
 import { buildWritersNotes } from '@/lib/writers-notes';
 import { isLeagueCommissioner } from '@/lib/auth';
 import { getLeague, getLeagueRosters, getLeagueUsers, getLeagueMatchups } from '@/lib/sleeper';
@@ -127,8 +128,14 @@ export default async function RankingsPage({ params, searchParams }: Props) {
       initialTeams = rosters.map((r, i) => buildTeam(r.roster_id, i + 1, '', null));
     }
 
-    const writersNotes = await buildWritersNotes(leagueId, selectedWeek - 1);
+    // Both describe the week just played, which is what this week's ranking is
+    // based on — same convention as the published cards.
+    const [writersNotes, streaks] = await Promise.all([
+      buildWritersNotes(leagueId, selectedWeek - 1),
+      buildStreaks(leagueId, selectedWeek - 1),
+    ]);
     const notesByRosterId = Object.fromEntries(writersNotes.map((n) => [n.rosterId, n]));
+    const streaksByRosterId = Object.fromEntries(streaks);
 
     const isAlreadyPublished = draftData !== null && draftData.isDraft === false;
 
@@ -155,6 +162,7 @@ export default async function RankingsPage({ params, searchParams }: Props) {
             week={selectedWeek}
             initialTeams={initialTeams}
             notesByRosterId={notesByRosterId}
+            streaksByRosterId={streaksByRosterId}
             viewHref={viewHref}
             isAlreadyPublished={isAlreadyPublished}
             serverUpdatedAt={draftData?.updatedAt ?? null}
