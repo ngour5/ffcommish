@@ -1,5 +1,6 @@
 import { getRankings } from './rankings-store';
 import { buildStreaks, type Streak } from './streaks';
+import { getTeamIdentities, type TeamIdentity } from './team-identity';
 
 export interface TeamRankingEntry {
   rosterId: number;
@@ -19,10 +20,14 @@ export async function buildRankingEntries(
   week: number,
 ): Promise<TeamRankingEntry[]> {
   // A week's ranking reflects results through the prior week, so the streak does too.
-  const [current, previous, streaks] = await Promise.all([
+  const [current, previous, streaks, identities] = await Promise.all([
     getRankings(leagueId, week),
     getRankings(leagueId, week - 1),
     buildStreaks(leagueId, week - 1),
+    // Names and owners come from Sleeper, not the saved row — see team-identity.ts.
+    // If Sleeper is unreachable, fall through to the stored copy rather than
+    // failing the whole page.
+    getTeamIdentities(leagueId).catch((): Map<number, TeamIdentity> => new Map()),
   ]);
   if (!current) return [];
 
@@ -33,13 +38,15 @@ export async function buildRankingEntries(
 
   return current.teams
     .map((t) => {
-      const owners = t.owners && t.owners.length > 0 ? t.owners : [`Roster ${t.rosterId}`];
+      const live = identities.get(t.rosterId);
+      const stored = t.owners && t.owners.length > 0 ? t.owners : null;
+      const owners = live?.owners ?? stored ?? [`Roster ${t.rosterId}`];
       const ownerName = owners.join(' & ');
       return {
         rosterId: t.rosterId,
         rank: t.rank,
         previousRank: previous ? (prevRankMap.get(t.rosterId) ?? null) : null,
-        teamName: t.teamName ?? ownerName,
+        teamName: live?.teamName ?? t.teamName ?? ownerName,
         owners,
         ownerName,
         record: t.record ?? '—',

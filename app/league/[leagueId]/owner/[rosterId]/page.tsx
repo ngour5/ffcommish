@@ -10,6 +10,7 @@ import PlayerHistoryChart from '@/components/team/PlayerHistoryChart';
 import BackLink from '@/components/team/BackLink';
 import OwnerRivalrySection from '@/components/rivalries/OwnerRivalrySection';
 import { buildPlayerHistory } from '@/lib/player-history';
+import { getTeamIdentities, type TeamIdentity } from '@/lib/team-identity';
 
 interface Props {
   params: Promise<{ leagueId: string; rosterId: string }>;
@@ -64,7 +65,12 @@ async function buildSeriesForSeason(
 ): Promise<{ points: ChartPoint[]; teamCount: number }> {
   const metas = await getAllRankedWeeks(seasonLeagueId).catch(() => []);
   const publishedWeeks = metas.filter((m) => !m.isDraft).map((m) => m.week);
-  const weekData = await Promise.all(publishedWeeks.map((w) => getRankings(seasonLeagueId, w)));
+  const [weekData, identities] = await Promise.all([
+    Promise.all(publishedWeeks.map((w) => getRankings(seasonLeagueId, w))),
+    // The stored name is whatever it was the week that row was written, so a
+    // renamed team reads wrong in the tooltip. Sleeper is the source of truth.
+    getTeamIdentities(seasonLeagueId).catch((): Map<number, TeamIdentity> => new Map()),
+  ]);
 
   // Prefer matching by owner name so co-owned teams whose synthetic rosterId
   // shifted between weeks (e.g. owner order flipped in a sheet import, or a
@@ -80,7 +86,10 @@ async function buildSeriesForSeason(
       return {
         week: publishedWeeks[i],
         rank: team.rank,
-        teamName: team.teamName ?? (teamOwners(team).join(' & ') || `Roster ${seasonRosterId}`),
+        teamName:
+          identities.get(team.rosterId)?.teamName ??
+          team.teamName ??
+          (teamOwners(team).join(' & ') || `Roster ${seasonRosterId}`),
         record: team.record ?? '—',
         score: team.score ?? 0,
       };

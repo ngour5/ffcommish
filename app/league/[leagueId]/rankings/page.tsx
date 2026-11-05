@@ -3,6 +3,7 @@ import { getAllRankedWeeks, getRankings } from '@/lib/rankings-store';
 import { buildRankingEntries } from '@/lib/rankings';
 import { buildStreaks } from '@/lib/streaks';
 import { buildWritersNotes } from '@/lib/writers-notes';
+import { teamIdentities } from '@/lib/team-identity';
 import { isLeagueCommissioner } from '@/lib/auth';
 import { getLeague, getLeagueRosters, getLeagueUsers, getLeagueMatchups } from '@/lib/sleeper';
 import WeekTabs from '@/components/rankings/WeekTabs';
@@ -54,18 +55,7 @@ export default async function RankingsPage({ params, searchParams }: Props) {
       getLeagueMatchups(leagueId, selectedWeek - 1).catch(() => []),
     ]);
 
-    const userMap = new Map(users.map((u) => [u.user_id, u]));
-    const ownersMap = new Map(rosters.map((r) => {
-      const ids = [r.owner_id, ...(r.co_owners ?? [])];
-      const names = ids
-        .map((id) => userMap.get(id)?.display_name)
-        .filter((n): n is string => !!n);
-      return [r.roster_id, names.length > 0 ? names : [`Roster ${r.roster_id}`]];
-    }));
-    const teamNameMap = new Map(rosters.map((r) => {
-      const u = userMap.get(r.owner_id);
-      return [r.roster_id, u?.metadata?.team_name || u?.display_name || `Roster ${r.roster_id}`];
-    }));
+    const identities = teamIdentities(rosters, users);
     const recordMap = new Map(rosters.map((r) => [r.roster_id, `${r.settings.wins}-${r.settings.losses}`]));
     const scoreMap = new Map(prevMatchups.map((m) => [m.roster_id, m.points]));
 
@@ -89,6 +79,10 @@ export default async function RankingsPage({ params, searchParams }: Props) {
       description: string;
       previousRank: number | null;
     };
+    // Sleeper wins over the stored copy: a week seeded from the previous one
+    // would otherwise carry a renamed team's old name forward indefinitely.
+    // The stored values only cover rosters Sleeper doesn't know (imported
+    // spreadsheet rankings use synthetic roster IDs).
     function buildTeam(
       rosterId: number,
       rank: number,
@@ -97,15 +91,12 @@ export default async function RankingsPage({ params, searchParams }: Props) {
       storedTeamName?: string,
       storedOwners?: string[],
     ): TeamItem {
-      const sleeperOwners = ownersMap.get(rosterId);
-      const owners = storedOwners && storedOwners.length > 0
-        ? storedOwners
-        : sleeperOwners && sleeperOwners.length > 0
-          ? sleeperOwners
-          : [`Roster ${rosterId}`];
+      const live = identities.get(rosterId);
+      const stored = storedOwners && storedOwners.length > 0 ? storedOwners : null;
+      const owners = live?.owners ?? stored ?? [`Roster ${rosterId}`];
       return {
         rosterId,
-        teamName: storedTeamName ?? teamNameMap.get(rosterId) ?? owners.join(' & '),
+        teamName: live?.teamName ?? storedTeamName ?? owners.join(' & '),
         owners,
         record: recordMap.get(rosterId) ?? '—',
         score: scoreMap.get(rosterId) ?? 0,
