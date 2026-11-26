@@ -70,7 +70,7 @@ app/
     rankings/route.ts                # POST = save/publish week, DELETE = remove week (auth + commissioner)
     rankings/import/route.ts         # POST = bulk import .xlsx / .csv (auth + commissioner)
   league/[leagueId]/
-    page.tsx                         # League hub: links to Power Rankings and Survivor
+    page.tsx                         # League hub: links to Power Rankings, Survivor and Season Graph
     rankings/page.tsx                # Public rankings viewer + commissioner edit mode (?mode=edit)
     rankings/edit/page.tsx           # Redirect shim → rankings?mode=edit (commissioner-gated)
     rankings/import/page.tsx         # Sheet import page (commissioner-gated)
@@ -78,6 +78,8 @@ app/
                                      #   (from recent_leagues cookie), Power Rankings accordion
                                      #   with year nav + interactive rank-over-season chart
     survivor/page.tsx                # Survivor pool: auto-computed from Sleeper matchups
+    season-graph/page.tsx            # Season Graph: week-by-week standings/wins/points race chart
+                                     #   + team spotlight (components/season/*, client-side)
 
 components/
   UserMenu.tsx                       # "Sign in with Google" / avatar dropdown with "Sign out"
@@ -131,6 +133,9 @@ lib/
   streaks.ts                         # buildStreaks(): trailing W/L run per roster through a week (a tie ends a streak)
   matchups.ts                        # matchupPairs() / getMatchupsThroughWeek() — shared weekly matchup pairing
   survivor.ts                        # computeSurvivorState()
+  season-graph.ts                    # buildSeasonGraph(): Sleeper rosters + matchups → compact score/opponent grid
+  season-graph-stats.ts              # deriveSeasonStats(): records, seeds, all-play, etc. per week. Pure and
+                                     #   client-safe (no fetch imports) so the chart derives series in the browser
   writers-notes.ts                   # buildWritersNotes(): per-team matchup, starter/bench/injury summary (edit mode only)
                                      #   records + scoring averages tallied from weeks 1..W; next week's
                                      #   projection sums per-player projections over the currently-set starters
