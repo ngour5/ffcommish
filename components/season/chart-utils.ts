@@ -58,12 +58,19 @@ export function metricDomain(metric: Metric, def: MetricDef, stats: SeasonStats)
   return [Math.floor(lo / 10) * 10 - 5, Math.ceil(hi / 10) * 10 + 5];
 }
 
-/** Round-number axis ticks between lo and hi, at most about `count` of them. */
-export function niceTicks(lo: number, hi: number, count: number): number[] {
+/**
+ * Round-number axis ticks between lo and hi, at most about `count` of them.
+ * `integer` keeps every tick a whole number (no 2.5 steps), for counts like wins.
+ */
+export function niceTicks(lo: number, hi: number, count: number, integer = false): number[] {
   const span = hi - lo;
   if (!(span > 0)) return [lo];
   const magnitude = 10 ** Math.floor(Math.log10(span / count));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * magnitude).find((s) => span / s <= count) ?? magnitude * 10;
+  const multiples = integer ? [1, 2, 5, 10] : [1, 2, 2.5, 5, 10];
+  const step = Math.max(
+    multiples.map((m) => m * magnitude).find((s) => span / s <= count) ?? magnitude * 10,
+    integer ? 1 : 0,
+  );
   const ticks: number[] = [];
   for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) ticks.push(+v.toFixed(6));
   return ticks;

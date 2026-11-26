@@ -64,7 +64,7 @@ export default function RaceChart({
   const playoffLine = data.playoffTeams + 0.5;
   const ticks = isRank
     ? [...new Set([1, Math.ceil(data.playoffTeams / 2), data.playoffTeams, Math.round((data.playoffTeams + teamCount) / 2), teamCount])]
-    : niceTicks(lo, hi, compact ? 4 : 5);
+    : niceTicks(lo, hi, compact ? 4 : 5, metric === 'wins');
   const tickLabel = (v: number) =>
     isRank ? `#${v}` : metric === 'vs' ? `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v))}` : String(Math.round(v));
 
@@ -190,20 +190,6 @@ export default function RaceChart({
             <text x={L + 6} y={y(0) - 6} fill="#9ca3af">League average</text>
           </>
         )}
-        {metric === 'wins' && (
-          <>
-            <path d={linePath(bubble, x, y)} fill="none" stroke="#4ade80" strokeWidth={1.5} strokeDasharray="3 4" />
-            <text x={x(upto - 1) + 6} y={y(bubble[bubble.length - 1]) + 16} fill="#4ade80">
-              {compact ? 'Bubble' : 'Playoff bubble'}
-            </text>
-          </>
-        )}
-        {metric === 'week' && (
-          <>
-            <path d={linePath(median, x, y)} fill="none" stroke="#facc15" strokeWidth={1.5} strokeDasharray="4 4" />
-            <text x={L + 6} y={y(median[0]) - 6} fill="#facc15">Median</text>
-          </>
-        )}
         {upto < weeks && (
           <rect x={x(upto - 1) + 6} y={T - 8} width={W - R - x(upto - 1) - 6} height={H - B - T + 8} fill="rgba(3,7,18,.35)" />
         )}
@@ -214,6 +200,23 @@ export default function RaceChart({
         {series.map((s) => (
           <path key={s.t} className="season-line" d={s.d} style={{ d: `path("${s.d}")` }} fill="none" stroke="#273244" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
         ))}
+      </g>
+      {/* Reference lines sit above the muted lines: the bubble often runs exactly along a team's line. */}
+      <g fontSize={11} pointerEvents="none">
+        {metric === 'wins' && (
+          <>
+            <path d={linePath(bubble, x, y)} fill="none" stroke="#4ade80" strokeWidth={1.5} strokeDasharray="3 4" />
+            <text x={x(upto - 1) - 6} y={y(bubble[bubble.length - 1]) - 7} textAnchor="end" fill="#4ade80">
+              {compact ? 'Bubble' : 'Playoff bubble'}
+            </text>
+          </>
+        )}
+        {metric === 'week' && (
+          <>
+            <path d={linePath(median, x, y)} fill="none" stroke="#facc15" strokeWidth={1.5} strokeDasharray="4 4" />
+            <text x={L + 6} y={y(median[0]) - 6} fill="#facc15">Median</text>
+          </>
+        )}
       </g>
       <g>
         {series.map((s) => (
