@@ -240,7 +240,13 @@ export interface League {
   settings?: {
     playoff_week_start?: number;
     playoff_teams?: number;
+    /** Number of divisions; 0 or absent means the league has none. */
+    divisions?: number;
+    /** 1 when every team also plays the league median each week. */
+    league_average_match?: number;
   };
+  /** Free-form league metadata; division names live under `division_<n>`. */
+  metadata?: Record<string, string> | null;
   /** Stat-key-to-weight map; shares key names with projection/stat lines. */
   scoring_settings?: Record<string, number>;
   roster_positions?: string[];
@@ -322,6 +328,8 @@ export interface Roster {
     ties: number;
     fpts: number;
     fpts_decimal: number;
+    /** 1-based division, when the league has divisions. */
+    division?: number;
   };
 }
 

@@ -44,8 +44,18 @@
 .hide-scrollbar { scrollbar-width: none; }
 .hide-scrollbar::-webkit-scrollbar { display: none; }
 
+/* ── Season graph: lines morph between metrics and weeks ──────────────────── */
+/* Paths set `d` as a CSS property too, so browsers that support it animate. */
+.season-line { transition: d 0.45s ease, opacity 0.2s; }
+.season-end { transition: transform 0.45s ease; }
+
 /* ── Reduced motion ───────────────────────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
+  .season-line,
+  .season-end {
+    transition: none;
+  }
+
   ::view-transition-old(*),
   ::view-transition-new(*),
   ::view-transition-group(*) {
