@@ -8,7 +8,8 @@
 | Language | TypeScript | Shared types across Sleeper API responses and Prisma models |
 | Styling | Tailwind CSS | Utility classes in JSX, dark theme, green accents |
 | External data | Sleeper API | Public read-only REST at `https://api.sleeper.app/v1`, plus one **undocumented** projections endpoint (see below) |
-| Persistence | Postgres (Neon) via Prisma | Users, Auth.js sessions/accounts, and `LeagueRanking` rows |
+| External data | ESPN fantasy API | ⚠️ **Undocumented** `lm-api-reads.fantasy.espn.com/apis/v3`, for a league's older ESPN seasons (see "ESPN history" below) |
+| Persistence | Postgres (Neon) via Prisma | Users, Auth.js sessions/accounts, `LeagueRanking` and `EspnLeagueLink` rows |
 | Auth | Auth.js v5 + Google OAuth | Database-strategy sessions; Prisma adapter |
 | Hosting | Vercel | Neon attached via the Vercel integration |
 
@@ -78,6 +79,8 @@ app/
                                      #   (from recent_leagues cookie), Power Rankings accordion
                                      #   with year nav + interactive rank-over-season chart
     survivor/page.tsx                # Survivor pool: auto-computed from Sleeper matchups
+    espn/page.tsx                    # Commissioner-only: link older ESPN seasons + map ESPN owners
+                                     #   to Sleeper users (server actions in app/actions/espn-link.ts)
     season-graph/page.tsx            # Season Graph: week-by-week standings/wins/points race chart
                                      #   + team spotlight (components/season/*, client-side)
 
@@ -107,7 +110,11 @@ components/
                                      #   in brackets when a player was added multiple times/year)
 
 lib/
-  sleeper.ts                         # Sleeper API client (typed fetch wrappers)
+  sleeper.ts                         # Sleeper API client (typed fetch wrappers); routes virtual ESPN
+                                     #   league IDs to lib/espn.ts and extends getLeagueChain into them
+  espn.ts                            # ⚠️ UNDOCUMENTED ESPN API client + converters to Sleeper shapes
+  espn-id.ts                         # Virtual ESPN league IDs (`espn-<id>-<season>`); dependency-free
+  espn-links.ts                      # Prisma-backed EspnLeagueLink lookups (memoized 30s, cleared on write)
   sleeper-projections.ts             # ⚠️ UNDOCUMENTED endpoint: api.sleeper.app/projections/nfl/{season}/{week}
                                      #   (NOT under /v1). getWeeklyProjections() scores projected stat lines
                                      #   with the league's own scoring_settings, so custom scoring works;
@@ -157,6 +164,7 @@ prisma/
 
 - **`User`** — email, name, image, `sleeperUsername`, `sleeperUserId`, standard `createdAt`/`updatedAt`. Auth.js requires `emailVerified DateTime?`.
 - **`Account`** / **`Session`** / **`VerificationToken`** — Auth.js adapter tables.
+- **`EspnLeagueLink`** — `sleeperLeagueId` (unique; the first Sleeper season's league ID), `espnLeagueId`, `seasons: Int[]`, `ownerMap: Json` (ESPN member GUID → Sleeper user ID), `authorId` FK to `User`.
 - **`LeagueRanking`** — `{ leagueId, week }` unique; `data: Json` stores `{ teams, isDraft }`; `authorId` FK to `User`. Indexed on `leagueId` for `getAllRankedWeeks`. Each team carries `owners: string[]` (co-owned teams from a sheet import — e.g. an owner cell `"Alice & Bob"` — are stored as `["Alice", "Bob"]`); older rows with a single `ownerName` string are normalized on read.
 
 `lib/rankings-store.ts` upserts on `(leagueId, week)` and always attributes the row to the current session's `User.id`.
@@ -181,3 +189,27 @@ The page itself still needs a connection to load — there is no service worker,
 | Pre-season | `display_week === 0` and not a past season | All teams remaining, no eliminations, no winner |
 | In-progress | `display_week >= 1` and current season | Eliminates through `display_week - 1`. Current week renders as "awaiting scores" until `display_week` advances (typically Tuesday morning) |
 | Past season / complete | `leagueSeason < nflState.season` or `remaining.size === 1` | Sets `isComplete: true`, declares winner |
+
+## ESPN history
+
+A league that played on ESPN before Sleeper can attach those seasons. Rather than give every feature a second data model, each linked ESPN season is served **in Sleeper's shapes** under a virtual league ID, `espn-<espnLeagueId>-<season>`:
+
+- `lib/sleeper.ts` checks every league/draft ID (`isEspnLeagueId`) and hands ESPN ones to `lib/espn.ts`, which answers with `League`, `Roster[]`, `LeagueUser[]`, `Matchup[]`, a winners bracket, drafts, picks and transactions.
+- `getLeagueChain` walks Sleeper's `previous_league_id` as before. When it reaches the first Sleeper season, it looks up an `EspnLeagueLink` for the chain and continues into the newest linked ESPN season. Each ESPN season's `previous_league_id` points at the next-older linked season. So everything built on the chain (records, rivalries, owners, player pages, the year selector) gets the combined history without changes. If ESPN refuses a season, the chain stops there instead of failing the page.
+
+Mapping notes:
+
+| Sleeper concept | From ESPN |
+|---|---|
+| owner / user ID | `ownerMap[memberId]` (the commissioner's matching), else `espn-<guid>` |
+| roster ID | ESPN team ID |
+| week | ESPN scoring period (NFL week). A two-week playoff matchup becomes two weekly games, using `pointsByScoringPeriod`; periods' week lists are sorted, since ESPN doesn't always order them |
+| `playoff_week_start` | first week of matchup period `matchupPeriodCount + 1` |
+| winners bracket | `WINNERS_BRACKET` games with an opponent; the final round is `p: 1`. The semifinal losers' consolation game in that round is `p: 3` |
+| players | box-score entries (`mBoxscore` + `scoringPeriodId`). ESPN IDs are matched to Sleeper IDs by normalised name + position (ties broken by NFL team). Team defenses (IDs -16001..-16034) map to the team abbreviation. An unmatched player stays `espn-p<id>` |
+| draft | `mDraftDetail`; one draft per season, whose `draft_id` is the virtual league ID |
+| transactions | `mTransactions2` per scoring period; executed free-agent, waiver and trade moves |
+
+Access: public ESPN leagues need nothing. For private leagues, and for most seasons before 2019 (ESPN returns 401/404 for them without a signed-in member), set `ESPN_S2` / `ESPN_SWID` to a league member's cookies. Seasons before 2018 are requested from `/leagueHistory/{id}?seasonId=`, and a 401/404 retries the other URL form.
+
+Not carried over: Sleeper-keyed `scoring_settings` (so Writer's Notes projections fall back to averages on ESPN years), avatars, and traded draft picks.

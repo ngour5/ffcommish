@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import PlayerSearchTile from '@/components/league/PlayerSearchTile';
 import { isLeagueCommissioner } from '@/lib/auth';
+import { isEspnLeagueId } from '@/lib/espn-id';
 import { buildLeaguePlayerIndex } from '@/lib/players';
 import { getLeague, getLeagueChain, getPlayers } from '@/lib/sleeper';
 
@@ -43,7 +44,18 @@ export default async function LeaguePage({ params, searchParams }: Props) {
             </span>
           )}
         </div>
-        <p className="text-gray-500 text-sm mb-6 font-mono">{currentSeason}</p>
+        <p className="text-gray-500 text-sm mb-6 font-mono">
+          {currentSeason}
+          {isEspnLeagueId(leagueId) && <span className="ml-2 text-xs text-gray-400">· ESPN</span>}
+          {commish && !isEspnLeagueId(leagueId) && (
+            <Link
+              href={`/league/${leagueId}/espn`}
+              className="ml-4 font-sans text-xs text-gray-400 hover:text-green-400 transition-colors"
+            >
+              {chain.some((entry) => isEspnLeagueId(entry.leagueId)) ? 'Edit ESPN history' : '+ Add ESPN history'}
+            </Link>
+          )}
+        </p>
 
         {chain.length > 1 && (
           <div className="flex gap-2 mb-8 overflow-x-auto pb-1">
@@ -64,6 +76,7 @@ export default async function LeaguePage({ params, searchParams }: Props) {
                   }`}
                 >
                   {season}
+                  {isEspnLeagueId(yearLeagueId) && <span className="ml-1 text-xs opacity-70">ESPN</span>}
                 </Link>
               );
             })}
