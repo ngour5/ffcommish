@@ -2,7 +2,13 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { removeEspnLinkAction, saveEspnLinkAction } from '@/app/actions/espn-link';
 import { isLeagueCommissioner } from '@/lib/auth';
-import { discoverEspnSeasons, suggestOwnerMap, type EspnSeasonSummary } from '@/lib/espn';
+import {
+  discoverEspnSeasons,
+  espnAllowedLeagueIds,
+  espnCookiesConfigured,
+  suggestOwnerMap,
+  type EspnSeasonSummary,
+} from '@/lib/espn';
 import { isEspnLeagueId } from '@/lib/espn-id';
 import { getEspnLinkForLeagues } from '@/lib/espn-links';
 import { getLeagueChain, getLeagueUsers, type LeagueUser } from '@/lib/sleeper';
@@ -65,7 +71,7 @@ export default async function EspnLinkPage({ params, searchParams }: Props) {
   const ownerDefault = (memberId: string) =>
     (sameLeague ? existing?.ownerMap[memberId] : undefined) ?? suggested[memberId] ?? '';
   const seasonChecked = (season: number) => (sameLeague ? existing!.seasons.includes(season) : true);
-  const hasCookies = !!process.env.ESPN_S2 && !!process.env.ESPN_SWID;
+  const hasCookies = espnCookiesConfigured() && espnAllowedLeagueIds().size > 0;
 
   const save = saveEspnLinkAction.bind(null, leagueId);
   const remove = removeEspnLinkAction.bind(null, leagueId);
@@ -113,7 +119,8 @@ export default async function EspnLinkPage({ params, searchParams }: Props) {
           It&apos;s the <span className="font-mono">leagueId=</span> number in your ESPN league&apos;s URL.
           {!hasCookies && (
             <> Private ESPN leagues also need the <span className="font-mono">ESPN_S2</span> and{' '}
-              <span className="font-mono">ESPN_SWID</span> cookies of a league member set on the server.</>
+              <span className="font-mono">ESPN_SWID</span> cookies of a league member set on the server, and the
+              league ID listed in <span className="font-mono">ESPN_ALLOWED_LEAGUE_IDS</span>.</>
           )}
         </p>
 

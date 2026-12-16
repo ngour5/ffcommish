@@ -141,11 +141,27 @@ export class EspnAccessError extends Error {}
 
 const memoryCache = new Map<string, { expiresAt: number; promise: Promise<unknown> }>();
 
-function espnCookieHeader(): string | null {
-  const s2 = process.env.ESPN_S2?.trim();
-  const swid = process.env.ESPN_SWID?.trim();
-  if (!s2 || !swid) return null;
-  return `espn_s2=${s2}; SWID=${swid}`;
+/** ESPN league IDs the server's ESPN cookies may be used for (ESPN_ALLOWED_LEAGUE_IDS, comma-separated). */
+export function espnAllowedLeagueIds(): Set<string> {
+  return new Set(
+    (process.env.ESPN_ALLOWED_LEAGUE_IDS ?? '').split(',').map((id) => id.trim()).filter(Boolean),
+  );
+}
+
+export function espnCookiesConfigured(): boolean {
+  return !!process.env.ESPN_S2?.trim() && !!process.env.ESPN_SWID?.trim();
+}
+
+/**
+ * The signed-in cookie header for a league, or null. The cookies are a whole
+ * ESPN account's session, and any commissioner on the site can look up any
+ * ESPN league ID, so they're only sent for leagues on the allowlist: otherwise
+ * anyone could pull in another private league that account belongs to.
+ */
+export function espnCookieHeader(espnLeagueId: string): string | null {
+  if (!espnCookiesConfigured()) return null;
+  if (!espnAllowedLeagueIds().has(espnLeagueId)) return null;
+  return `espn_s2=${process.env.ESPN_S2!.trim()}; SWID=${process.env.ESPN_SWID!.trim()}`;
 }
 
 function leagueUrl(espnLeagueId: string, season: number, historical: boolean, params: [string, string][]): string {
@@ -158,9 +174,13 @@ function leagueUrl(espnLeagueId: string, season: number, historical: boolean, pa
   return `${ESPN_BASE_URL}/seasons/${season}/segments/0/leagues/${id}?${search}`;
 }
 
-async function fetchJson(url: string, filter: unknown, cacheable: boolean): Promise<{ status: number; body: unknown }> {
+async function fetchJson(
+  url: string,
+  cookie: string | null,
+  filter: unknown,
+  cacheable: boolean,
+): Promise<{ status: number; body: unknown }> {
   const headers: Record<string, string> = { Accept: 'application/json' };
-  const cookie = espnCookieHeader();
   if (cookie) headers.Cookie = cookie;
   if (filter !== undefined) headers['x-fantasy-filter'] = JSON.stringify(filter);
   const res = await fetch(url, {
@@ -188,9 +208,10 @@ function espnLeagueGet(
 
   const promise = (async () => {
     const preferHistory = season < ESPN_HISTORY_CUTOFF;
+    const cookie = espnCookieHeader(espnLeagueId);
     let status = 0;
     for (const historical of [preferHistory, !preferHistory]) {
-      const result = await fetchJson(leagueUrl(espnLeagueId, season, historical, params), filter, cacheable);
+      const result = await fetchJson(leagueUrl(espnLeagueId, season, historical, params), cookie, filter, cacheable);
       status = result.status;
       if (result.body !== null) {
         const body = Array.isArray(result.body) ? result.body[0] : result.body;
@@ -198,10 +219,14 @@ function espnLeagueGet(
       }
       if (status !== 401 && status !== 404) break;
     }
-    if (status === 401 || (status === 404 && !espnCookieHeader())) {
+    if (status === 401 || (status === 404 && !cookie)) {
       throw new EspnAccessError(
-        `ESPN wouldn't share league ${espnLeagueId} (${season}) without signing in. Private leagues, and most `
-          + 'seasons before 2019, need ESPN_S2 and ESPN_SWID set to a league member\'s ESPN cookies.',
+        cookie
+          ? `ESPN refused league ${espnLeagueId} (${season}) with the server's ESPN cookies. They may have `
+            + 'expired, or that ESPN account may not be in this league.'
+          : `ESPN wouldn't share league ${espnLeagueId} (${season}) without signing in. Private leagues, and most `
+            + 'seasons before 2019, need ESPN_S2 and ESPN_SWID set to a league member\'s ESPN cookies, and the '
+            + 'league ID listed in ESPN_ALLOWED_LEAGUE_IDS.',
       );
     }
     throw new Error(`ESPN API error ${status} for league ${espnLeagueId} season ${season}`);
@@ -241,8 +266,10 @@ async function fetchEspnPlayerInfo(season: number): Promise<EspnPlayerInfo[]> {
   if (hit && hit.expiresAt > Date.now()) return hit.promise as Promise<EspnPlayerInfo[]>;
   const promise = (async () => {
     // Without a limit ESPN answers with only the first 50 players.
+    // The player list is public, so it never carries the cookies.
     const { body } = await fetchJson(
       `${ESPN_BASE_URL}/seasons/${season}/players?view=players_wl`,
+      null,
       { players: { limit: 10000 } },
       false,
     );

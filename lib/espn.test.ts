@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildSleeperPlayerIndex,
+  espnCookieHeader,
   resolveSleeperPlayerId,
   rosterPositionsFromSlots,
   suggestOwnerMap,
@@ -255,6 +256,29 @@ describe('suggestOwnerMap', () => {
         { user_id: 's2', display_name: 'Bobby', username: 'bobsmith' },
       ],
     )).toEqual({ [ALICE]: 's1', [BOB]: 's2' });
+  });
+});
+
+describe('espnCookieHeader', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('only sends the cookies for allowlisted leagues', () => {
+    vi.stubEnv('ESPN_S2', 'abc');
+    vi.stubEnv('ESPN_SWID', '{XYZ}');
+    vi.stubEnv('ESPN_ALLOWED_LEAGUE_IDS', ' 111, 222 ');
+    expect(espnCookieHeader('111')).toBe('espn_s2=abc; SWID={XYZ}');
+    expect(espnCookieHeader('222')).toBe('espn_s2=abc; SWID={XYZ}');
+    expect(espnCookieHeader('333')).toBeNull();
+  });
+
+  it('sends nothing when the allowlist is empty or the cookies are missing', () => {
+    vi.stubEnv('ESPN_S2', 'abc');
+    vi.stubEnv('ESPN_SWID', '{XYZ}');
+    vi.stubEnv('ESPN_ALLOWED_LEAGUE_IDS', '');
+    expect(espnCookieHeader('111')).toBeNull();
+    vi.stubEnv('ESPN_ALLOWED_LEAGUE_IDS', '111');
+    vi.stubEnv('ESPN_SWID', '');
+    expect(espnCookieHeader('111')).toBeNull();
   });
 });
 

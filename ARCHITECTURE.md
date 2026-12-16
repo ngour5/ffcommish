@@ -210,6 +210,6 @@ Mapping notes:
 | draft | `mDraftDetail`; one draft per season, whose `draft_id` is the virtual league ID |
 | transactions | `mTransactions2` per scoring period; executed free-agent, waiver and trade moves |
 
-Access: public ESPN leagues need nothing. For private leagues, and for most seasons before 2019 (ESPN returns 401/404 for them without a signed-in member), set `ESPN_S2` / `ESPN_SWID` to a league member's cookies. Seasons before 2018 are requested from `/leagueHistory/{id}?seasonId=`, and a 401/404 retries the other URL form.
+Access: public ESPN leagues need nothing. For private leagues, and for most seasons before 2019 (ESPN returns 401/404 for them without a signed-in member), set `ESPN_S2` / `ESPN_SWID` to a league member's cookies and list the league in `ESPN_ALLOWED_LEAGUE_IDS`. The cookies are only sent for allowlisted leagues (`espnCookieHeader`), because any commissioner can look up any ESPN league ID; the public player list never gets them. Seasons before 2018 are requested from `/leagueHistory/{id}?seasonId=`, and a 401/404 retries the other URL form.
 
 Not carried over: Sleeper-keyed `scoring_settings` (so Writer's Notes projections fall back to averages on ESPN years), avatars, and traded draft picks.

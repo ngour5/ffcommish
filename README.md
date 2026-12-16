@@ -56,17 +56,20 @@ Fill in `.env.local`:
 | `AUTH_SECRET` | Run `openssl rand -base64 32` |
 | `AUTH_GOOGLE_ID` | From step 2 |
 | `AUTH_GOOGLE_SECRET` | From step 2 |
-| `ESPN_S2`, `ESPN_SWID` | Optional. Only for linking a **private** ESPN league (and ESPN seasons before 2019, which ESPN only serves to signed-in members). Sign in at espn.com as a league member and copy the `espn_s2` and `SWID` cookies from the browser's dev tools. |
+| `ESPN_S2`, `ESPN_SWID` | Optional. Only for linking a **private** ESPN league (and ESPN seasons before 2019, which ESPN only serves to signed-in members). Sign in at espn.com as a league member and copy the `espn_s2` and `SWID` cookies from the browser's dev tools (keep `SWID`'s braces). These are a full ESPN login, so treat them like a password. |
+| `ESPN_ALLOWED_LEAGUE_IDS` | Required with the cookies. Comma-separated ESPN league IDs the cookies may be used for. Any commissioner can look up any ESPN league ID, so without this list they could pull in other private leagues that ESPN account belongs to. |
 
 If you're on the Vercel project already, `vercel env pull .env.local` fills the Postgres and Google vars in one shot.
 
-### 4. Apply database migrations
+### 4. Create the database tables
 
 ```bash
-npm run db:migrate
+npx dotenv -e .env.local -- prisma db push
 ```
 
-This runs `prisma migrate dev` against `DATABASE_URL_UNPOOLED` and creates the `User`, `Account`, `Session`, `VerificationToken`, `LeagueRanking`, and `EspnLeagueLink` tables.
+This syncs `prisma/schema.prisma` to the database at `DATABASE_URL_UNPOOLED`, creating the `User`, `Account`, `Session`, `VerificationToken`, `LeagueRanking`, and `EspnLeagueLink` tables. On an existing database it only adds what's missing, and it stops instead of dropping data.
+
+Don't use `npm run db:migrate` (`prisma migrate dev`) on an existing database: the repo has no committed migrations, so Prisma sees drift and offers to reset the database, which deletes all its data.
 
 ### 5. Start the dev server
 
@@ -84,7 +87,7 @@ Open http://localhost:3000. Paste a Sleeper league ID (public — anyone's works
 | `npm run build` | Run `prisma generate` and build for production |
 | `npm run start` | Serve the production build |
 | `npm run lint` | Run ESLint |
-| `npm run db:migrate` | Apply Prisma migrations against `.env.local` |
+| `npm run db:migrate` | `prisma migrate dev` against `.env.local`. Fresh databases only; use `prisma db push` on an existing one (see step 4) |
 | `npm run db:studio` | Open Prisma Studio to inspect the database |
 
 ## Project layout
