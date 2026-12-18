@@ -81,7 +81,9 @@ model EspnLeagueLink {
   id              String   @id @default(cuid())
   /// The first Sleeper season's league ID; ESPN seasons attach before it.
   sleeperLeagueId String   @unique
-  espnLeagueId    String
+  /// An ESPN league belongs to one Sleeper league: its seasons' virtual IDs
+  /// (espn-<id>-<season>) must resolve to a single link.
+  espnLeagueId    String   @unique
   seasons         Int[]
   /// ESPN member ID (SWID GUID) -> Sleeper user ID.
   ownerMap        Json
@@ -90,6 +92,4 @@ model EspnLeagueLink {
   updatedAt       DateTime @updatedAt
 
   author User @relation(fields: [authorId], references: [id])
-
-  @@index([espnLeagueId])
 }

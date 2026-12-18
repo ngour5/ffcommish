@@ -64,10 +64,7 @@ export function getEspnLinkForLeagues(sleeperLeagueIds: string[]): Promise<EspnL
 export function getEspnLinkByEspnId(espnLeagueId: string): Promise<EspnLink | null> {
   if (!hasDatabase()) return Promise.resolve(null);
   return memoized(`espn:${espnLeagueId}`, async () => {
-    const row = await (await db()).espnLeagueLink.findFirst({
-      where: { espnLeagueId },
-      orderBy: { updatedAt: 'desc' },
-    });
+    const row = await (await db()).espnLeagueLink.findUnique({ where: { espnLeagueId } });
     return row ? toLink(row) : null;
   });
 }

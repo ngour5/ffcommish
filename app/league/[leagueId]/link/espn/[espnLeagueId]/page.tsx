@@ -1,52 +1,53 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { removeEspnLinkAction, saveEspnLinkAction } from '@/app/actions/espn-link';
+import { saveEspnLinkAction } from '@/app/actions/espn-link';
 import { isLeagueCommissioner } from '@/lib/auth';
-import {
-  discoverEspnSeasons,
-  espnAllowedLeagueIds,
-  espnCookiesConfigured,
-  suggestOwnerMap,
-  type EspnSeasonSummary,
-} from '@/lib/espn';
+import { discoverEspnSeasons, suggestOwnerMap, type EspnSeasonSummary } from '@/lib/espn';
 import { isEspnLeagueId } from '@/lib/espn-id';
-import { getEspnLinkForLeagues } from '@/lib/espn-links';
+import { getEspnLinkByEspnId, getEspnLinkForLeagues } from '@/lib/espn-links';
 import { getLeagueChain, getLeagueUsers, type LeagueUser } from '@/lib/sleeper';
 
 interface Props {
-  params: Promise<{ leagueId: string }>;
-  searchParams: Promise<{ espnLeagueId?: string }>;
+  params: Promise<{ leagueId: string; espnLeagueId: string }>;
+  searchParams: Promise<{ error?: string }>;
 }
 
+const SAVE_ERRORS: Record<string, string> = {
+  'no-seasons': 'Pick at least one ESPN season to include.',
+  'linked-elsewhere': 'That ESPN league is already linked to another Sleeper league.',
+};
+
 /**
- * Commissioner setup for an older ESPN league: which ESPN league and seasons
- * come before this Sleeper league, and which Sleeper user each ESPN owner is,
- * so their ESPN and Sleeper seasons add up to one career everywhere.
+ * Step 2 of linking an ESPN league: which of its seasons come before this
+ * Sleeper league, and which Sleeper user each ESPN owner is, so their ESPN and
+ * Sleeper seasons add up to one career everywhere.
  */
 export default async function EspnLinkPage({ params, searchParams }: Props) {
-  const [{ leagueId }, { espnLeagueId: requestedEspnId }] = await Promise.all([params, searchParams]);
+  const [{ leagueId, espnLeagueId }, { error }] = await Promise.all([params, searchParams]);
 
   if (isEspnLeagueId(leagueId) || !(await isLeagueCommissioner(leagueId))) {
     redirect(`/league/${leagueId}`);
   }
+  if (!/^\d+$/.test(espnLeagueId)) redirect(`/league/${leagueId}/link?error=invalid-id`);
 
   const sleeperChain = (await getLeagueChain(leagueId)).filter((entry) => !isEspnLeagueId(entry.leagueId));
   const firstSleeperSeason = Number(sleeperChain[0].season);
-  const existing = await getEspnLinkForLeagues(sleeperChain.map((entry) => entry.leagueId));
-  const espnLeagueId = (requestedEspnId ?? existing?.espnLeagueId ?? '').trim();
+  const [existing, linkedTo] = await Promise.all([
+    getEspnLinkForLeagues(sleeperChain.map((entry) => entry.leagueId)),
+    getEspnLinkByEspnId(espnLeagueId),
+  ]);
+  const linkedElsewhere = !!linkedTo && linkedTo.sleeperLeagueId !== sleeperChain[0].leagueId;
 
   let seasons: EspnSeasonSummary[] = [];
   let lookupError: string | null = null;
-  if (espnLeagueId) {
-    if (!/^\d+$/.test(espnLeagueId)) {
-      lookupError = 'ESPN league IDs are numeric — copy the leagueId= value from your ESPN league URL.';
-    } else {
-      try {
-        seasons = await discoverEspnSeasons(espnLeagueId, firstSleeperSeason);
-        if (seasons.length === 0) lookupError = `No ESPN seasons found before ${firstSleeperSeason}.`;
-      } catch (error) {
-        lookupError = error instanceof Error ? error.message : 'Could not load that ESPN league.';
-      }
+  if (linkedElsewhere) {
+    lookupError = SAVE_ERRORS['linked-elsewhere'];
+  } else {
+    try {
+      seasons = await discoverEspnSeasons(espnLeagueId, firstSleeperSeason);
+      if (seasons.length === 0) lookupError = `No ESPN seasons found before ${firstSleeperSeason}.`;
+    } catch (err) {
+      lookupError = err instanceof Error ? err.message : 'Could not load that ESPN league.';
     }
   }
 
@@ -71,67 +72,38 @@ export default async function EspnLinkPage({ params, searchParams }: Props) {
   const ownerDefault = (memberId: string) =>
     (sameLeague ? existing?.ownerMap[memberId] : undefined) ?? suggested[memberId] ?? '';
   const seasonChecked = (season: number) => (sameLeague ? existing!.seasons.includes(season) : true);
-  const hasCookies = espnCookiesConfigured() && espnAllowedLeagueIds().size > 0;
 
-  const save = saveEspnLinkAction.bind(null, leagueId);
-  const remove = removeEspnLinkAction.bind(null, leagueId);
+  const save = saveEspnLinkAction.bind(null, leagueId, espnLeagueId);
 
   return (
     <main className="flex-1 flex flex-col items-center px-4 py-16">
       <div className="w-full max-w-2xl">
         <div className="mb-2">
-          <Link href={`/league/${leagueId}`} className="text-sm text-gray-500 hover:text-green-400 transition-colors">
+          <Link href={`/league/${leagueId}/link`} className="text-sm text-gray-500 hover:text-green-400 transition-colors">
             &larr; Back
           </Link>
         </div>
-        <h1 className="text-3xl font-bold text-green-400 tracking-tight mb-2">ESPN league history</h1>
+        <h1 className="text-3xl font-bold text-green-400 tracking-tight mb-2">Link ESPN league</h1>
         <p className="text-gray-400 text-sm mb-8">
-          Add the seasons your league played on ESPN before moving to Sleeper. Records, rivalries, the owner hub,
-          player pages and the season pages then cover ESPN and Sleeper together. Your first Sleeper season is{' '}
-          {firstSleeperSeason}, so ESPN seasons before it can be added.
+          ESPN league <span className="font-mono">{espnLeagueId}</span>. Choose the seasons to bring in and match each
+          ESPN owner to their Sleeper account.
         </p>
 
-        {existing && (
-          <div className="mb-8 rounded-xl border border-green-500/30 bg-green-500/10 p-4 flex items-center justify-between gap-4">
-            <p className="text-sm text-green-300">
-              Linked to ESPN league <span className="font-mono">{existing.espnLeagueId}</span>:{' '}
-              {existing.seasons.join(', ')}
-            </p>
-            <form action={remove}>
-              <button type="submit" className="text-sm text-red-400 hover:text-red-300">Remove link</button>
-            </form>
-          </div>
+        {existing && !sameLeague && (
+          <p className="mb-8 rounded-xl border border-yellow-500/30 bg-yellow-500/10 p-4 text-sm text-yellow-200">
+            This league is linked to ESPN league <span className="font-mono">{existing.espnLeagueId}</span> now.
+            Saving replaces that link.
+          </p>
         )}
 
-        <form method="get" className="flex gap-3 mb-3">
-          <input
-            name="espnLeagueId"
-            defaultValue={espnLeagueId}
-            placeholder="ESPN league ID"
-            inputMode="numeric"
-            className="flex-1 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-green-500"
-          />
-          <button type="submit" className="bg-gray-700 hover:bg-gray-600 text-white px-4 py-2 rounded-lg text-sm font-medium">
-            Look up
-          </button>
-        </form>
-        <p className="text-xs text-gray-500 mb-8">
-          It&apos;s the <span className="font-mono">leagueId=</span> number in your ESPN league&apos;s URL.
-          {!hasCookies && (
-            <> Private ESPN leagues also need the <span className="font-mono">ESPN_S2</span> and{' '}
-              <span className="font-mono">ESPN_SWID</span> cookies of a league member set on the server, and the
-              league ID listed in <span className="font-mono">ESPN_ALLOWED_LEAGUE_IDS</span>.</>
-          )}
-        </p>
-
-        {lookupError && (
-          <p className="mb-8 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">{lookupError}</p>
+        {(lookupError || (error && SAVE_ERRORS[error])) && (
+          <p className="mb-8 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
+            {lookupError ?? SAVE_ERRORS[error!]}
+          </p>
         )}
 
         {seasons.length > 0 && (
           <form action={save} className="space-y-8">
-            <input type="hidden" name="espnLeagueId" value={espnLeagueId} />
-
             <section>
               <h2 className="text-lg font-semibold text-gray-200 mb-3">Seasons</h2>
               <div className="flex flex-wrap gap-3">
@@ -176,7 +148,7 @@ export default async function EspnLinkPage({ params, searchParams }: Props) {
             </section>
 
             <button type="submit" className="bg-green-600 hover:bg-green-500 text-white px-5 py-2 rounded-lg font-medium">
-              {existing ? 'Update ESPN link' : 'Link ESPN league'}
+              {sameLeague ? 'Update ESPN link' : 'Link ESPN league'}
             </button>
           </form>
         )}

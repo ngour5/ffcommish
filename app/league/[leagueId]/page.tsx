@@ -47,14 +47,6 @@ export default async function LeaguePage({ params, searchParams }: Props) {
         <p className="text-gray-500 text-sm mb-6 font-mono">
           {currentSeason}
           {isEspnLeagueId(leagueId) && <span className="ml-2 text-xs text-gray-400">· ESPN</span>}
-          {commish && !isEspnLeagueId(leagueId) && (
-            <Link
-              href={`/league/${leagueId}/espn`}
-              className="ml-4 font-sans text-xs text-gray-400 hover:text-green-400 transition-colors"
-            >
-              {chain.some((entry) => isEspnLeagueId(entry.leagueId)) ? 'Edit ESPN history' : '+ Add ESPN history'}
-            </Link>
-          )}
         </p>
 
         {chain.length > 1 && (
@@ -172,6 +164,23 @@ export default async function LeaguePage({ params, searchParams }: Props) {
               Head-to-head records and matchup history across every season.
             </p>
           </Link>
+
+          {commish && !isEspnLeagueId(chainRootId) && (
+            <Link
+              href={`/league/${chainRootId}/link`}
+              className="group bg-gray-800 hover:bg-gray-700 border border-dashed border-gray-600 hover:border-green-500 rounded-2xl p-8 transition-all"
+            >
+              <div className="text-4xl mb-4">🔗</div>
+              <h2 className="text-xl font-bold text-white group-hover:text-green-400 transition-colors mb-2">
+                Link other leagues
+              </h2>
+              <p className="text-gray-400 text-sm">
+                {chain.some((entry) => isEspnLeagueId(entry.leagueId))
+                  ? 'Edit the linked ESPN seasons and owners.'
+                  : 'Add your league’s seasons from ESPN so the history covers every year.'}
+              </p>
+            </Link>
+          )}
         </div>
       </div>
     </div>

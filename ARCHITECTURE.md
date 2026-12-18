@@ -79,8 +79,10 @@ app/
                                      #   (from recent_leagues cookie), Power Rankings accordion
                                      #   with year nav + interactive rank-over-season chart
     survivor/page.tsx                # Survivor pool: auto-computed from Sleeper matchups
-    espn/page.tsx                    # Commissioner-only: link older ESPN seasons + map ESPN owners
-                                     #   to Sleeper users (server actions in app/actions/espn-link.ts)
+    link/page.tsx                    # Commissioner-only "Link other leagues" hub (league-page tile):
+                                     #   step 1 takes an ESPN league ID, or edits/removes the link
+    link/espn/[espnLeagueId]/page.tsx  # Step 2: pick ESPN seasons + map ESPN owners to Sleeper users
+                                     #   (server actions in app/actions/espn-link.ts)
     season-graph/page.tsx            # Season Graph: week-by-week standings/wins/points race chart
                                      #   + team spotlight (components/season/*, client-side)
 
@@ -164,7 +166,7 @@ prisma/
 
 - **`User`** — email, name, image, `sleeperUsername`, `sleeperUserId`, standard `createdAt`/`updatedAt`. Auth.js requires `emailVerified DateTime?`.
 - **`Account`** / **`Session`** / **`VerificationToken`** — Auth.js adapter tables.
-- **`EspnLeagueLink`** — `sleeperLeagueId` (unique; the first Sleeper season's league ID), `espnLeagueId`, `seasons: Int[]`, `ownerMap: Json` (ESPN member GUID → Sleeper user ID), `authorId` FK to `User`.
+- **`EspnLeagueLink`** — `sleeperLeagueId` (unique; the first Sleeper season's league ID), `espnLeagueId` (unique: an ESPN league belongs to one Sleeper league, so its virtual IDs resolve to one link), `seasons: Int[]`, `ownerMap: Json` (ESPN member GUID → Sleeper user ID of someone in the Sleeper league), `authorId` FK to `User`.
 - **`LeagueRanking`** — `{ leagueId, week }` unique; `data: Json` stores `{ teams, isDraft }`; `authorId` FK to `User`. Indexed on `leagueId` for `getAllRankedWeeks`. Each team carries `owners: string[]` (co-owned teams from a sheet import — e.g. an owner cell `"Alice & Bob"` — are stored as `["Alice", "Bob"]`); older rows with a single `ownerName` string are normalized on read.
 
 `lib/rankings-store.ts` upserts on `(leagueId, week)` and always attributes the row to the current session's `User.id`.
@@ -195,6 +197,8 @@ The page itself still needs a connection to load — there is no service worker,
 A league that played on ESPN before Sleeper can attach those seasons. Rather than give every feature a second data model, each linked ESPN season is served **in Sleeper's shapes** under a virtual league ID, `espn-<espnLeagueId>-<season>`:
 
 - `lib/sleeper.ts` checks every league/draft ID (`isEspnLeagueId`) and hands ESPN ones to `lib/espn.ts`, which answers with `League`, `Roster[]`, `LeagueUser[]`, `Matchup[]`, a winners bracket, drafts, picks and transactions.
+- Each Sleeper league links its own ESPN league, so different Sleeper leagues can link different ESPN leagues. Private ESPN leagues all share the one set of server cookies (`ESPN_S2` / `ESPN_SWID`), so they only work for leagues that ESPN account was in.
+- All of this runs on the server: pages fetch and compute there and hand finished data to client components, which only import types. ESPN data reaches every page the same way Sleeper data does.
 - `getLeagueChain` walks Sleeper's `previous_league_id` as before. When it reaches the first Sleeper season, it looks up an `EspnLeagueLink` for the chain and continues into the newest linked ESPN season. Each ESPN season's `previous_league_id` points at the next-older linked season. So everything built on the chain (records, rivalries, owners, player pages, the year selector) gets the combined history without changes. If ESPN refuses a season, the chain stops there instead of failing the page.
 
 Mapping notes:
