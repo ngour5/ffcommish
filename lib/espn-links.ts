@@ -6,6 +6,7 @@
  * database (tests, a bare local checkout) there are simply no links.
  */
 import type { Prisma } from '@prisma/client';
+import type { EspnLeagueData } from './espn';
 
 export interface EspnLink {
   /** The first Sleeper season's league ID: ESPN seasons attach before it. */
@@ -18,7 +19,7 @@ export interface EspnLink {
 }
 
 const TTL_MS = 30 * 1000;
-const memo = new Map<string, { expiresAt: number; promise: Promise<EspnLink | null> }>();
+const memo = new Map<string, { expiresAt: number; promise: Promise<unknown> }>();
 
 function hasDatabase(): boolean {
   return !!process.env.DATABASE_URL;
@@ -43,10 +44,10 @@ function toLink(row: { sleeperLeagueId: string; espnLeagueId: string; seasons: n
   };
 }
 
-function memoized(key: string, load: () => Promise<EspnLink | null>): Promise<EspnLink | null> {
+function memoized<T>(key: string, load: () => Promise<T>, fallback: T): Promise<T> {
   const hit = memo.get(key);
-  if (hit && hit.expiresAt > Date.now()) return hit.promise;
-  const promise = load().catch(() => null);
+  if (hit && hit.expiresAt > Date.now()) return hit.promise as Promise<T>;
+  const promise = load().catch(() => fallback);
   memo.set(key, { expiresAt: Date.now() + TTL_MS, promise });
   return promise;
 }
@@ -58,7 +59,7 @@ export function getEspnLinkForLeagues(sleeperLeagueIds: string[]): Promise<EspnL
   return memoized(`sleeper:${ids.join(',')}`, async () => {
     const row = await (await db()).espnLeagueLink.findFirst({ where: { sleeperLeagueId: { in: ids } } });
     return row ? toLink(row) : null;
-  });
+  }, null);
 }
 
 export function getEspnLinkByEspnId(espnLeagueId: string): Promise<EspnLink | null> {
@@ -66,7 +67,7 @@ export function getEspnLinkByEspnId(espnLeagueId: string): Promise<EspnLink | nu
   return memoized(`espn:${espnLeagueId}`, async () => {
     const row = await (await db()).espnLeagueLink.findUnique({ where: { espnLeagueId } });
     return row ? toLink(row) : null;
-  });
+  }, null);
 }
 
 export async function saveEspnLink(link: EspnLink, authorId: string): Promise<void> {
@@ -85,7 +86,47 @@ export async function saveEspnLink(link: EspnLink, authorId: string): Promise<vo
   memo.clear();
 }
 
+/** Removes the link and the seasons pasted for its ESPN league. */
 export async function deleteEspnLink(sleeperLeagueId: string): Promise<void> {
-  await (await db()).espnLeagueLink.deleteMany({ where: { sleeperLeagueId } });
+  const prisma = await db();
+  const link = await prisma.espnLeagueLink.findUnique({ where: { sleeperLeagueId } });
+  if (link) {
+    await prisma.$transaction([
+      prisma.espnSeasonSnapshot.deleteMany({ where: { espnLeagueId: link.espnLeagueId } }),
+      prisma.espnLeagueLink.delete({ where: { sleeperLeagueId } }),
+    ]);
+  }
   memo.clear();
 }
+
+// ---------------------------------------------------------------------------
+// Pasted seasons (private ESPN leagues)
+
+/** Seasons pasted for an ESPN league, by season. */
+export function getEspnSnapshots(espnLeagueId: string): Promise<Map<number, EspnLeagueData>> {
+  const empty = new Map<number, EspnLeagueData>();
+  if (!hasDatabase()) return Promise.resolve(empty);
+  return memoized(`snapshots:${espnLeagueId}`, async () => {
+    const rows = await (await db()).espnSeasonSnapshot.findMany({ where: { espnLeagueId } });
+    return new Map(rows.map((row) => [row.season, row.data as EspnLeagueData]));
+  }, empty);
+}
+
+export async function saveEspnSnapshots(
+  espnLeagueId: string,
+  seasons: EspnLeagueData[],
+  authorId: string,
+): Promise<void> {
+  const prisma = await db();
+  await prisma.$transaction(seasons.map((data) => {
+    const season = data.seasonId!;
+    const json = data as Prisma.InputJsonValue;
+    return prisma.espnSeasonSnapshot.upsert({
+      where: { espnLeagueId_season: { espnLeagueId, season } },
+      create: { espnLeagueId, season, data: json, authorId },
+      update: { data: json, authorId },
+    });
+  }));
+  memo.clear();
+}
+

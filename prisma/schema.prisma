@@ -23,6 +23,7 @@ model User {
   sessions        Session[]
   rankings        LeagueRanking[]
   espnLinks       EspnLeagueLink[]
+  espnSnapshots   EspnSeasonSnapshot[]
 }
 
 model Account {
@@ -92,4 +93,20 @@ model EspnLeagueLink {
   updatedAt       DateTime @updatedAt
 
   author User @relation(fields: [authorId], references: [id])
+}
+
+/// One ESPN season pasted by a commissioner, for private leagues the server
+/// can't read. Trimmed to the fields lib/espn.ts uses (lib/espn-snapshot.ts).
+model EspnSeasonSnapshot {
+  id           String   @id @default(cuid())
+  espnLeagueId String
+  season       Int
+  data         Json
+  authorId     String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  author User @relation(fields: [authorId], references: [id])
+
+  @@unique([espnLeagueId, season])
 }

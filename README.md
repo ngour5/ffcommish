@@ -10,7 +10,7 @@ A web app for writing and sharing weekly fantasy football power rankings, synced
 - **Team Home** — click a team name in the rankings to see the owner, league, a per-season year nav, and a chart of that team's rank per week.
 - **Survivor** — auto-computes weekly eliminations from Sleeper matchup data. Each week the lowest-scoring remaining team is knocked out; eliminations only lock in once Sleeper marks the week finalized (typically Tuesday morning), so mid-week the page shows "awaiting scores".
 - **Season Graph** — replays the regular season week by week. One chart shows every team's line for standings (playoff seed, with division leaders seeded first as Sleeper does), wins against the playoff bubble, or points (vs the league average, total, weekly against the median, and points against). Play or scrub through the weeks, hover a week to line everyone up, and click or shift-click teams to pin and compare them. A team spotlight below shows the pinned team's record, seed, points rank, all-play record, luck, best week, next opponent, and a bar for every game. Signed-in owners start on their own team.
-- **ESPN history** — a league that moved to Sleeper from ESPN can bring its ESPN seasons along. The commissioner opens the **Link other leagues** tile on the league page, enters the ESPN league ID, then picks the seasons and matches each ESPN owner to their Sleeper account (name matches are pre-filled). From then on the Record Book, Owner Hub, Rivalries, player pages and the per-season pages (Season Graph, Survivor) treat the ESPN seasons as earlier years of the same league, so career stats combine both. ESPN seasons show an "ESPN" tag in the year selector.
+- **ESPN history** — a league that moved to Sleeper from ESPN can bring its ESPN seasons along. The commissioner opens the **Link other leagues** tile on the league page, enters the ESPN league ID, then picks the seasons and matches each ESPN owner to their Sleeper account (name matches are pre-filled). Private ESPN leagues, and most seasons before 2019, can't be read by the server: the commissioner opens each season's ESPN link in their own signed-in browser and pastes what it shows. Pasted seasons have scores, standings, playoffs and the draft, but not weekly lineups or transactions. From then on the Record Book, Owner Hub, Rivalries, player pages and the per-season pages (Season Graph, Survivor) treat the ESPN seasons as earlier years of the same league, so career stats combine both. ESPN seasons show an "ESPN" tag in the year selector.
 - **Writer's Notes** — collapsible reference panel on the edit page: the week's opponent (record and final score), next week's opponent with their record and a projected score, top/bottom starters, top bench player, injury flags, and which rostered players were on a bye that week or are on a bye the following week (a player who was in the lineup on his bye is called out in amber). Projections sum per-player Sleeper projections for each team's currently-set starters, scored with the league's own scoring settings; if the projection feed is unavailable the panel falls back to season scoring averages and labels them `avg` instead of `proj`.
 
 ## Access model
@@ -56,8 +56,6 @@ Fill in `.env.local`:
 | `AUTH_SECRET` | Run `openssl rand -base64 32` |
 | `AUTH_GOOGLE_ID` | From step 2 |
 | `AUTH_GOOGLE_SECRET` | From step 2 |
-| `ESPN_S2`, `ESPN_SWID` | Optional. Only for linking a **private** ESPN league (and ESPN seasons before 2019, which ESPN only serves to signed-in members). Sign in at espn.com as a league member and copy the `espn_s2` and `SWID` cookies from the browser's dev tools (keep `SWID`'s braces). These are a full ESPN login, so treat them like a password. |
-| `ESPN_ALLOWED_LEAGUE_IDS` | Required with the cookies. Comma-separated ESPN league IDs the cookies may be used for. Any commissioner can look up any ESPN league ID, so without this list they could pull in other private leagues that ESPN account belongs to. |
 
 If you're on the Vercel project already, `vercel env pull .env.local` fills the Postgres and Google vars in one shot.
 
@@ -67,7 +65,7 @@ If you're on the Vercel project already, `vercel env pull .env.local` fills the 
 npx dotenv -e .env.local -- prisma db push
 ```
 
-This syncs `prisma/schema.prisma` to the database at `DATABASE_URL_UNPOOLED`, creating the `User`, `Account`, `Session`, `VerificationToken`, `LeagueRanking`, and `EspnLeagueLink` tables. On an existing database it only adds what's missing, and it stops instead of dropping data.
+This syncs `prisma/schema.prisma` to the database at `DATABASE_URL_UNPOOLED`, creating the `User`, `Account`, `Session`, `VerificationToken`, `LeagueRanking`, `EspnLeagueLink`, and `EspnSeasonSnapshot` tables. On an existing database it only adds what's missing, and it stops instead of dropping data.
 
 Don't use `npm run db:migrate` (`prisma migrate dev`) on an existing database: the repo has no committed migrations, so Prisma sees drift and offers to reset the database, which deletes all its data.
 

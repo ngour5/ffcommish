@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildSleeperPlayerIndex,
-  espnCookieHeader,
   resolveSleeperPlayerId,
   rosterPositionsFromSlots,
   suggestOwnerMap,
@@ -15,6 +14,7 @@ import {
   type EspnScheduleGame,
 } from './espn';
 import { espnOwnerId, isEspnLeagueId, parseEspnLeagueId } from './espn-id';
+import { espnPasteUrl, parseEspnPaste, trimEspnSeason } from './espn-snapshot';
 import type { SleeperPlayer } from './sleeper';
 
 const ALICE = '{AAAA-1111}';
@@ -259,26 +259,55 @@ describe('suggestOwnerMap', () => {
   });
 });
 
-describe('espnCookieHeader', () => {
-  afterEach(() => vi.unstubAllEnvs());
+describe('pasted ESPN seasons', () => {
+  /** A season as ESPN's page shows it: our fields plus the bulk we drop. */
+  function rawSeason(seasonId: number) {
+    const data = season();
+    return {
+      ...data,
+      id: 12345,
+      seasonId,
+      gameId: 1,
+      teams: data.teams!.map((team) => ({ ...team, roster: { entries: [{ playerId: 1 }] }, valuesByStat: { 1: 2 } })),
+      schedule: data.schedule!.map((entry) => ({
+        ...entry,
+        home: { ...entry.home, cumulativeScore: { scoreByStat: {} }, rosterForMatchupPeriod: { entries: [] } },
+      })),
+      draftDetail: { drafted: true, picks: [{ playerId: 7, teamId: 1, overallPickNumber: 1, extra: 'x' }] },
+    };
+  }
 
-  it('only sends the cookies for allowlisted leagues', () => {
-    vi.stubEnv('ESPN_S2', 'abc');
-    vi.stubEnv('ESPN_SWID', '{XYZ}');
-    vi.stubEnv('ESPN_ALLOWED_LEAGUE_IDS', ' 111, 222 ');
-    expect(espnCookieHeader('111')).toBe('espn_s2=abc; SWID={XYZ}');
-    expect(espnCookieHeader('222')).toBe('espn_s2=abc; SWID={XYZ}');
-    expect(espnCookieHeader('333')).toBeNull();
+  it('builds the season URL for both ESPN URL forms', () => {
+    expect(espnPasteUrl('12345', 2021)).toBe(
+      'https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/2021/segments/0/leagues/12345'
+        + '?view=mTeam&view=mSettings&view=mMatchup&view=mMatchupScore&view=mDraftDetail',
+    );
+    expect(espnPasteUrl('12345', 2016)).toContain('/leagueHistory/12345?seasonId=2016&view=mTeam');
   });
 
-  it('sends nothing when the allowlist is empty or the cookies are missing', () => {
-    vi.stubEnv('ESPN_S2', 'abc');
-    vi.stubEnv('ESPN_SWID', '{XYZ}');
-    vi.stubEnv('ESPN_ALLOWED_LEAGUE_IDS', '');
-    expect(espnCookieHeader('111')).toBeNull();
-    vi.stubEnv('ESPN_ALLOWED_LEAGUE_IDS', '111');
-    vi.stubEnv('ESPN_SWID', '');
-    expect(espnCookieHeader('111')).toBeNull();
+  it('keeps only the fields the converters read, and they convert the same', () => {
+    const trimmed = trimEspnSeason(rawSeason(2020))!;
+    expect(trimmed.id).toBe(12345);
+    expect(trimmed.seasonId).toBe(2020);
+    expect(JSON.stringify(trimmed)).not.toMatch(/roster"|valuesByStat|cumulativeScore|rosterForMatchupPeriod|extra|gameId/);
+    expect(trimmed.draftDetail?.picks).toEqual([
+      { playerId: 7, teamId: 1, overallPickNumber: 1, memberId: undefined, roundId: undefined, roundPickNumber: undefined, keeper: undefined },
+    ]);
+    expect(toSleeperRosters(trimmed, LINK)).toEqual(toSleeperRosters(season(), LINK));
+    expect(toSleeperMatchups(trimmed, 4, null, new Map())).toEqual(toSleeperMatchups(season(), 4, null, new Map()));
+    expect(toSleeperWinnersBracket(trimmed)).toEqual(toSleeperWinnersBracket(season()));
+  });
+
+  it('reads one season, or the array /leagueHistory answers with', () => {
+    expect(parseEspnPaste(JSON.stringify(rawSeason(2020))).map((entry) => entry.seasonId)).toEqual([2020]);
+    expect(parseEspnPaste(JSON.stringify([rawSeason(2016), rawSeason(2017)])).map((entry) => entry.seasonId))
+      .toEqual([2016, 2017]);
+  });
+
+  it('rejects text that is not an ESPN season', () => {
+    expect(() => parseEspnPaste('<html>sign in</html>')).toThrow(/JSON/);
+    expect(() => parseEspnPaste('{"messages":["not authorized"]}')).toThrow(/ESPN league season/);
+    expect(() => parseEspnPaste('[]')).toThrow(/ESPN league season/);
   });
 });
 
@@ -301,6 +330,7 @@ describe('getLeagueChain with a linked ESPN league', () => {
     vi.doMock('./espn-links', () => ({
       getEspnLinkForLeagues: async (ids: string[]) => (ids.includes('S2023') ? link : null),
       getEspnLinkByEspnId: async () => link,
+      getEspnSnapshots: async () => new Map(),
     }));
     const sleeperLeagues: Record<string, object> = {
       S2024: { league_id: 'S2024', season: '2024', previous_league_id: 'S2023', settings: {} },
@@ -331,6 +361,7 @@ describe('getLeagueChain with a linked ESPN league', () => {
     vi.doMock('./espn-links', () => ({
       getEspnLinkForLeagues: async () => link,
       getEspnLinkByEspnId: async () => link,
+      getEspnSnapshots: async () => new Map(),
     }));
     vi.stubGlobal('fetch', async (input: string | URL) => {
       const url = String(input);
@@ -342,5 +373,62 @@ describe('getLeagueChain with a linked ESPN league', () => {
 
     const { getLeagueChain } = await import('./sleeper');
     expect((await getLeagueChain('S2023')).map((entry) => entry.leagueId)).toEqual(['S2023']);
+  });
+
+  it('serves a private league from pasted seasons without asking ESPN', async () => {
+    vi.stubEnv('DATABASE_URL', 'postgres://test');
+    const link = { sleeperLeagueId: 'S2023', espnLeagueId: '12345', seasons: [2022], ownerMap: {} };
+    const pasted = trimEspnSeason({ ...season(), id: 12345, seasonId: 2022 })!;
+    vi.doMock('./espn-links', () => ({
+      getEspnLinkForLeagues: async () => link,
+      getEspnLinkByEspnId: async () => link,
+      getEspnSnapshots: async () => new Map([[2022, pasted]]),
+    }));
+    const espnRequests: string[] = [];
+    vi.stubGlobal('fetch', async (input: string | URL) => {
+      const url = String(input);
+      if (url.endsWith('/league/S2023')) {
+        return Response.json({ league_id: 'S2023', season: '2023', previous_league_id: null, settings: {} });
+      }
+      if (url.includes('api.sleeper.app/v1/players/nfl')) return Response.json({});
+      espnRequests.push(url);
+      return new Response('unauthorized', { status: 401 });
+    });
+
+    const { getLeagueChain, getLeagueMatchups, getLeagueTransactions } = await import('./sleeper');
+    expect((await getLeagueChain('S2023')).map((entry) => entry.leagueId)).toEqual(['espn-12345-2022', 'S2023']);
+    const week4 = await getLeagueMatchups('espn-12345-2022', 4);
+    expect(week4.find((entry) => entry.roster_id === 1)?.points).toBe(120);
+    expect(await getLeagueTransactions('espn-12345-2022', 4)).toEqual([]);
+    expect(espnRequests).toEqual([]);
+  });
+
+  it('asks for a paste when ESPN refuses the league', async () => {
+    vi.stubEnv('DATABASE_URL', 'postgres://test');
+    vi.doMock('./espn-links', () => ({
+      getEspnLinkForLeagues: async () => null,
+      getEspnLinkByEspnId: async () => null,
+      getEspnSnapshots: async () => new Map(),
+    }));
+    vi.stubGlobal('fetch', async () => new Response('unauthorized', { status: 401 }));
+
+    const { discoverEspnSeasons } = await import('./espn');
+    expect(await discoverEspnSeasons('12345', 2023)).toEqual({ seasons: [], needsPaste: [2022] });
+  });
+
+  it('lists pasted seasons and the older ones they name', async () => {
+    vi.stubEnv('DATABASE_URL', 'postgres://test');
+    const pasted = trimEspnSeason({ ...season(), id: 12345, seasonId: 2022, status: { previousSeasons: [2020, 2021] } })!;
+    vi.doMock('./espn-links', () => ({
+      getEspnLinkForLeagues: async () => null,
+      getEspnLinkByEspnId: async () => null,
+      getEspnSnapshots: async () => new Map([[2022, pasted]]),
+    }));
+    vi.stubGlobal('fetch', async () => new Response('unauthorized', { status: 401 }));
+
+    const { discoverEspnSeasons } = await import('./espn');
+    const result = await discoverEspnSeasons('12345', 2023);
+    expect(result.seasons.map((entry) => [entry.season, entry.pasted, entry.teams])).toEqual([[2022, true, 4]]);
+    expect(result.needsPaste).toEqual([2021, 2020]);
   });
 });

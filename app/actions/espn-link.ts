@@ -5,7 +5,8 @@ import { redirect } from 'next/navigation';
 import { isLeagueCommissioner } from '@/lib/auth';
 import { auth } from '@/lib/auth-config';
 import { isEspnLeagueId } from '@/lib/espn-id';
-import { deleteEspnLink, getEspnLinkByEspnId, saveEspnLink } from '@/lib/espn-links';
+import { deleteEspnLink, getEspnLinkByEspnId, saveEspnLink, saveEspnSnapshots } from '@/lib/espn-links';
+import { parseEspnPaste } from '@/lib/espn-snapshot';
 import { getLeagueChain, getLeagueUsers } from '@/lib/sleeper';
 
 /** The league's Sleeper seasons, oldest first (any linked ESPN seasons dropped). */
@@ -67,6 +68,44 @@ export async function saveEspnLinkAction(leagueId: string, espnLeagueId: string,
   }
   revalidatePath('/league', 'layout');
   redirect(`/league/${leagueId}`);
+}
+
+/** Under the 4 MB server action limit (next.config.ts); a trimmed season is a few hundred KB. */
+const MAX_PASTE_CHARS = 4_000_000;
+
+/**
+ * Store seasons of a private ESPN league that the commissioner copied from
+ * their own signed-in browser. The text is parsed and trimmed here again,
+ * whatever the browser sent, and must be this ESPN league's seasons from
+ * before the first Sleeper season.
+ */
+export async function pasteEspnSeasonsAction(leagueId: string, espnLeagueId: string, formData: FormData): Promise<void> {
+  const authorId = await requireCommissioner(leagueId);
+  if (!/^\d+$/.test(espnLeagueId)) redirect(`/league/${leagueId}/link?error=invalid-id`);
+  const back = `/league/${leagueId}/link/espn/${espnLeagueId}`;
+
+  const chain = await sleeperChain(leagueId);
+  if (chain.length === 0) throw new Error('League not found');
+  const linkedTo = await getEspnLinkByEspnId(espnLeagueId);
+  if (linkedTo && linkedTo.sleeperLeagueId !== chain[0].leagueId) redirect(`${back}?error=linked-elsewhere`);
+
+  const text = String(formData.get('paste') ?? '').trim();
+  if (!text) redirect(`${back}?error=paste-empty`);
+  if (text.length > MAX_PASTE_CHARS) redirect(`${back}?error=paste-too-big`);
+
+  let seasons;
+  try {
+    seasons = parseEspnPaste(text);
+  } catch {
+    redirect(`${back}?error=paste-invalid`);
+  }
+  if (seasons.some((season) => String(season.id) !== espnLeagueId)) redirect(`${back}?error=paste-wrong-league`);
+  const firstSeason = Number(chain[0].season);
+  if (seasons.some((season) => season.seasonId! >= firstSeason)) redirect(`${back}?error=paste-too-new`);
+
+  await saveEspnSnapshots(espnLeagueId, seasons, authorId);
+  revalidatePath('/league', 'layout');
+  redirect(`${back}?pasted=${seasons.map((season) => season.seasonId).join(',')}`);
 }
 
 export async function removeEspnLinkAction(leagueId: string): Promise<void> {

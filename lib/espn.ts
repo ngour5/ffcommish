@@ -12,8 +12,11 @@
  *
  * ⚠️ ESPN's fantasy API (lm-api-reads.fantasy.espn.com/apis/v3) is
  * UNDOCUMENTED. Field paths here follow the community clients (cwendt94's
- * espn-api, ffscrapr). Private leagues need the `espn_s2` and `SWID` cookies
- * of a league member, read from the ESPN_S2 / ESPN_SWID env vars.
+ * espn-api, ffscrapr). The server reads public leagues live and never holds
+ * an ESPN login. ESPN refuses private leagues (and most seasons before 2019),
+ * so for those the commissioner pastes each season's JSON from their own
+ * signed-in browser (lib/espn-snapshot.ts); a pasted season is used instead of
+ * a live read, without per-week lineups or transactions.
  *
  * Identity: ESPN members are SWID GUIDs, not Sleeper user IDs. The league's
  * link row maps each ESPN member to a Sleeper user so an owner's ESPN and
@@ -33,12 +36,11 @@ import type {
   SleeperPlayer,
   SleeperTransaction,
 } from './sleeper';
-import { getEspnLinkByEspnId, type EspnLink } from './espn-links';
+import { getEspnLinkByEspnId, getEspnSnapshots, type EspnLink } from './espn-links';
 import { espnOwnerId, espnVirtualLeagueId, parseEspnLeagueId } from './espn-id';
+import { ESPN_HISTORY_CUTOFF } from './espn-snapshot';
 
 const ESPN_BASE_URL = 'https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl';
-/** ESPN serves seasons before this from /leagueHistory instead of /seasons. */
-const ESPN_HISTORY_CUTOFF = 2018;
 const MEMORY_TTL_MS = 10 * 60 * 1000;
 
 export { espnOwnerId, espnVirtualLeagueId, isEspnLeagueId, parseEspnLeagueId } from './espn-id';
@@ -141,29 +143,6 @@ export class EspnAccessError extends Error {}
 
 const memoryCache = new Map<string, { expiresAt: number; promise: Promise<unknown> }>();
 
-/** ESPN league IDs the server's ESPN cookies may be used for (ESPN_ALLOWED_LEAGUE_IDS, comma-separated). */
-export function espnAllowedLeagueIds(): Set<string> {
-  return new Set(
-    (process.env.ESPN_ALLOWED_LEAGUE_IDS ?? '').split(',').map((id) => id.trim()).filter(Boolean),
-  );
-}
-
-export function espnCookiesConfigured(): boolean {
-  return !!process.env.ESPN_S2?.trim() && !!process.env.ESPN_SWID?.trim();
-}
-
-/**
- * The signed-in cookie header for a league, or null. The cookies are a whole
- * ESPN account's session, and any commissioner on the site can look up any
- * ESPN league ID, so they're only sent for leagues on the allowlist: otherwise
- * anyone could pull in another private league that account belongs to.
- */
-export function espnCookieHeader(espnLeagueId: string): string | null {
-  if (!espnCookiesConfigured()) return null;
-  if (!espnAllowedLeagueIds().has(espnLeagueId)) return null;
-  return `espn_s2=${process.env.ESPN_S2!.trim()}; SWID=${process.env.ESPN_SWID!.trim()}`;
-}
-
 function leagueUrl(espnLeagueId: string, season: number, historical: boolean, params: [string, string][]): string {
   const id = encodeURIComponent(espnLeagueId);
   const search = new URLSearchParams(params);
@@ -174,14 +153,8 @@ function leagueUrl(espnLeagueId: string, season: number, historical: boolean, pa
   return `${ESPN_BASE_URL}/seasons/${season}/segments/0/leagues/${id}?${search}`;
 }
 
-async function fetchJson(
-  url: string,
-  cookie: string | null,
-  filter: unknown,
-  cacheable: boolean,
-): Promise<{ status: number; body: unknown }> {
+async function fetchJson(url: string, filter: unknown, cacheable: boolean): Promise<{ status: number; body: unknown }> {
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (cookie) headers.Cookie = cookie;
   if (filter !== undefined) headers['x-fantasy-filter'] = JSON.stringify(filter);
   const res = await fetch(url, {
     headers,
@@ -208,10 +181,9 @@ function espnLeagueGet(
 
   const promise = (async () => {
     const preferHistory = season < ESPN_HISTORY_CUTOFF;
-    const cookie = espnCookieHeader(espnLeagueId);
     let status = 0;
     for (const historical of [preferHistory, !preferHistory]) {
-      const result = await fetchJson(leagueUrl(espnLeagueId, season, historical, params), cookie, filter, cacheable);
+      const result = await fetchJson(leagueUrl(espnLeagueId, season, historical, params), filter, cacheable);
       status = result.status;
       if (result.body !== null) {
         const body = Array.isArray(result.body) ? result.body[0] : result.body;
@@ -219,15 +191,10 @@ function espnLeagueGet(
       }
       if (status !== 401 && status !== 404) break;
     }
-    if (status === 401 || (status === 404 && !cookie)) {
-      throw new EspnAccessError(
-        cookie
-          ? `ESPN refused league ${espnLeagueId} (${season}) with the server's ESPN cookies. They may have `
-            + 'expired, or that ESPN account may not be in this league.'
-          : `ESPN wouldn't share league ${espnLeagueId} (${season}) without signing in. Private leagues, and most `
-            + 'seasons before 2019, need ESPN_S2 and ESPN_SWID set to a league member\'s ESPN cookies, and the '
-            + 'league ID listed in ESPN_ALLOWED_LEAGUE_IDS.',
-      );
+    if (status === 401 || status === 404) {
+      // ESPN answers 401 for a private league and 404 for most seasons before
+      // 2019 (and for seasons a league didn't play); both need a paste.
+      throw new EspnAccessError(`ESPN won't share league ${espnLeagueId} (${season}) with this site.`);
     }
     throw new Error(`ESPN API error ${status} for league ${espnLeagueId} season ${season}`);
   })();
@@ -240,8 +207,18 @@ function espnLeagueGet(
   return promise;
 }
 
-/** Teams, members, settings and the full schedule with per-week points. */
-export function fetchEspnSeason(espnLeagueId: string, season: number): Promise<EspnLeagueData> {
+/** A season the commissioner pasted, if any (private leagues). */
+async function pastedSeason(espnLeagueId: string, season: number): Promise<EspnLeagueData | null> {
+  return (await getEspnSnapshots(espnLeagueId)).get(season) ?? null;
+}
+
+/**
+ * Teams, members, settings and the full schedule with per-week points: the
+ * pasted copy when there is one, otherwise read live.
+ */
+export async function fetchEspnSeason(espnLeagueId: string, season: number): Promise<EspnLeagueData> {
+  const pasted = await pastedSeason(espnLeagueId, season);
+  if (pasted) return pasted;
   return espnLeagueGet(espnLeagueId, season, [
     ['view', 'mTeam'],
     ['view', 'mSettings'],
@@ -266,10 +243,8 @@ async function fetchEspnPlayerInfo(season: number): Promise<EspnPlayerInfo[]> {
   if (hit && hit.expiresAt > Date.now()) return hit.promise as Promise<EspnPlayerInfo[]>;
   const promise = (async () => {
     // Without a limit ESPN answers with only the first 50 players.
-    // The player list is public, so it never carries the cookies.
     const { body } = await fetchJson(
       `${ESPN_BASE_URL}/seasons/${season}/players?view=players_wl`,
-      null,
       { players: { limit: 10000 } },
       false,
     );
@@ -726,7 +701,9 @@ export function toSleeperTransactions(
 // ---------------------------------------------------------------------------
 // Sleeper-shaped API for virtual league IDs (called from lib/sleeper.ts)
 
-async function linkedSeason(leagueId: string): Promise<{ link: EspnLink; season: number; data: EspnLeagueData }> {
+async function linkedSeason(
+  leagueId: string,
+): Promise<{ link: EspnLink; season: number; data: EspnLeagueData; pasted: boolean }> {
   const parsed = parseEspnLeagueId(leagueId);
   if (!parsed) throw new Error(`Not an ESPN league ID: ${leagueId}`);
   // An ESPN season is only reachable through a commissioner's link; without
@@ -735,8 +712,9 @@ async function linkedSeason(leagueId: string): Promise<{ link: EspnLink; season:
   if (!link || !link.seasons.includes(parsed.season)) {
     throw new Error(`ESPN league ${parsed.espnLeagueId} season ${parsed.season} is not linked`);
   }
-  const data = await fetchEspnSeason(parsed.espnLeagueId, parsed.season);
-  return { link, season: parsed.season, data };
+  const pasted = await pastedSeason(parsed.espnLeagueId, parsed.season);
+  const data = pasted ?? (await fetchEspnSeason(parsed.espnLeagueId, parsed.season));
+  return { link, season: parsed.season, data, pasted: !!pasted };
 }
 
 async function playerIdResolver(season: number, data: EspnLeagueData): Promise<(espnPlayerId: number) => string> {
@@ -769,13 +747,13 @@ export async function getEspnUsers(leagueId: string): Promise<LeagueUser[]> {
 }
 
 export async function getEspnMatchups(leagueId: string, week: number): Promise<Matchup[]> {
-  const { link, season, data } = await linkedSeason(leagueId);
+  const { link, season, data, pasted } = await linkedSeason(leagueId);
   const matchupPeriodId = matchupPeriodForWeek(data, week);
   if (matchupPeriodId === null) return [];
   const [boxscores, index] = await Promise.all([
-    // Per-player lineups; ESPN doesn't serve them for every old season, so
-    // a failure still leaves the week's scores.
-    fetchEspnBoxscores(link.espnLeagueId, season, week, matchupPeriodId).catch(() => null),
+    // Per-player lineups; ESPN doesn't serve them for every old season, and a
+    // pasted season has none, so either way the week keeps its scores.
+    pasted ? null : fetchEspnBoxscores(link.espnLeagueId, season, week, matchupPeriodId).catch(() => null),
     sleeperPlayerIndex(),
   ]);
   return toSleeperMatchups(data, week, boxscores, index);
@@ -786,9 +764,13 @@ export async function getEspnWinnersBracket(leagueId: string): Promise<BracketMa
   return toSleeperWinnersBracket(data);
 }
 
+function espnDraftData(espnLeagueId: string, season: number): Promise<EspnLeagueData> {
+  return espnLeagueGet(espnLeagueId, season, [['view', 'mDraftDetail'], ['view', 'mTeam']]);
+}
+
 export async function getEspnDrafts(leagueId: string): Promise<SleeperDraft[]> {
-  const { link, season } = await linkedSeason(leagueId);
-  const draftData = await espnLeagueGet(link.espnLeagueId, season, [['view', 'mDraftDetail'], ['view', 'mTeam']]);
+  const { link, season, data, pasted } = await linkedSeason(leagueId);
+  const draftData = pasted ? data : await espnDraftData(link.espnLeagueId, season);
   const { draft } = toSleeperDraftPicks(draftData, link, (id) => String(id));
   return [{ draft_id: leagueId, season: String(season), ...draft }];
 }
@@ -799,16 +781,18 @@ export async function getEspnDraft(draftId: string): Promise<SleeperDraft> {
 }
 
 export async function getEspnDraftPicks(draftId: string): Promise<SleeperDraftPick[]> {
-  const { link, season, data } = await linkedSeason(draftId);
+  const { link, season, data, pasted } = await linkedSeason(draftId);
   const [draftData, playerIds] = await Promise.all([
-    espnLeagueGet(link.espnLeagueId, season, [['view', 'mDraftDetail'], ['view', 'mTeam']]),
+    pasted ? data : espnDraftData(link.espnLeagueId, season),
     playerIdResolver(season, data),
   ]);
   return toSleeperDraftPicks(draftData, link, playerIds).picks;
 }
 
 export async function getEspnTransactions(leagueId: string, week: number): Promise<SleeperTransaction[]> {
-  const { link, season, data } = await linkedSeason(leagueId);
+  const { link, season, data, pasted } = await linkedSeason(leagueId);
+  // ESPN only serves transactions one week per request, so a paste has none.
+  if (pasted) return [];
   try {
     const [transactionData, playerIds] = await Promise.all([
       espnLeagueGet(link.espnLeagueId, season, [['view', 'mTransactions2'], ['scoringPeriodId', String(week)]], {
@@ -831,43 +815,75 @@ export interface EspnSeasonSummary {
   name: string;
   teams: number;
   members: { id: string; name: string }[];
+  /** Loaded from a commissioner's paste rather than read live. */
+  pasted: boolean;
+}
+
+export interface EspnDiscovery {
+  /** Seasons before the first Sleeper season that loaded, newest first. */
+  seasons: EspnSeasonSummary[];
+  /** Seasons ESPN wouldn't share with the server: paste them to include them. */
+  needsPaste: number[];
+}
+
+function summarize(espnLeagueId: string, season: number, data: EspnLeagueData, pasted: boolean): EspnSeasonSummary {
+  const members = new Map((data.members ?? []).map((member) => [member.id, member]));
+  const owners = new Set(
+    (data.teams ?? []).flatMap((team) => [team.primaryOwner, ...(team.owners ?? [])]).filter(Boolean) as string[],
+  );
+  return {
+    season,
+    name: data.settings?.name ?? `ESPN league ${espnLeagueId}`,
+    teams: data.teams?.length ?? 0,
+    members: [...owners].map((id) => ({ id, name: memberName(members.get(id)) ?? id })),
+    pasted,
+  };
 }
 
 /**
  * The ESPN seasons of a league before `beforeSeason`: finds the latest one
- * (looking back a few years, in case the league sat out) and reads its
- * `previousSeasons` list, then each season's members.
+ * (looking back a few years, in case the league sat out), then every season
+ * it or a pasted season lists in `previousSeasons`. Seasons ESPN refuses (a
+ * private league, or most seasons before 2019) come back in `needsPaste`.
  */
-export async function discoverEspnSeasons(espnLeagueId: string, beforeSeason: number): Promise<EspnSeasonSummary[]> {
+export async function discoverEspnSeasons(espnLeagueId: string, beforeSeason: number): Promise<EspnDiscovery> {
+  const pasted = await getEspnSnapshots(espnLeagueId);
   let latest: { season: number; data: EspnLeagueData } | null = null;
+  let refused = false;
   let lastError: unknown = null;
   for (let season = beforeSeason - 1; season >= beforeSeason - 5 && !latest; season -= 1) {
     try {
       latest = { season, data: await fetchEspnSeason(espnLeagueId, season) };
     } catch (error) {
-      lastError = error;
-      if (error instanceof EspnAccessError) throw error;
+      if (error instanceof EspnAccessError) refused = true;
+      else lastError = error;
     }
   }
-  if (!latest) {
+  if (!latest && pasted.size === 0) {
+    // Nothing readable: a private league needs its latest season pasted first,
+    // and that season's previousSeasons then lists the rest.
+    if (refused) return { seasons: [], needsPaste: [beforeSeason - 1] };
     throw lastError instanceof Error ? lastError : new Error('ESPN league not found');
   }
-  const seasons = [...new Set([latest.season, ...(latest.data.status?.previousSeasons ?? [])])]
-    .filter((season) => season < beforeSeason)
-    .sort((a, b) => b - a);
-  const summaries = await Promise.all(seasons.map(async (season) => {
-    const data = season === latest!.season ? latest!.data : await fetchEspnSeason(espnLeagueId, season).catch(() => null);
-    if (!data) return null;
-    const members = new Map((data.members ?? []).map((member) => [member.id, member]));
-    const owners = new Set((data.teams ?? []).flatMap((team) => [team.primaryOwner, ...(team.owners ?? [])]).filter(Boolean) as string[]);
-    return {
-      season,
-      name: data.settings?.name ?? `ESPN league ${espnLeagueId}`,
-      teams: data.teams?.length ?? 0,
-      members: [...owners].map((id) => ({ id, name: memberName(members.get(id)) ?? id })),
-    };
+
+  const known = new Set<number>(pasted.keys());
+  if (latest) known.add(latest.season);
+  for (const data of [...pasted.values(), ...(latest ? [latest.data] : [])]) {
+    for (const season of data.status?.previousSeasons ?? []) known.add(season);
+  }
+  const seasons = [...known].filter((season) => season < beforeSeason).sort((a, b) => b - a);
+
+  const loaded = await Promise.all(seasons.map(async (season) => {
+    const data = pasted.get(season)
+      ?? (season === latest?.season ? latest.data : await fetchEspnSeason(espnLeagueId, season).catch(() => null));
+    return { season, data };
   }));
-  return summaries.filter((summary): summary is EspnSeasonSummary => summary !== null);
+  return {
+    seasons: loaded
+      .filter((entry): entry is { season: number; data: EspnLeagueData } => entry.data !== null)
+      .map(({ season, data }) => summarize(espnLeagueId, season, data, pasted.has(season))),
+    needsPaste: loaded.filter((entry) => entry.data === null).map((entry) => entry.season),
+  };
 }
 
 /** Best guess at which Sleeper user each ESPN member is, by display or real name. */

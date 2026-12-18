@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { removeEspnLinkAction, startEspnLinkAction } from '@/app/actions/espn-link';
 import { isLeagueCommissioner } from '@/lib/auth';
-import { espnAllowedLeagueIds, espnCookiesConfigured } from '@/lib/espn';
 import { isEspnLeagueId } from '@/lib/espn-id';
 import { getEspnLinkForLeagues } from '@/lib/espn-links';
 import { getLeagueChain } from '@/lib/sleeper';
@@ -31,7 +30,6 @@ export default async function LinkLeaguesPage({ params, searchParams }: Props) {
   const sleeperChain = (await getLeagueChain(leagueId)).filter((entry) => !isEspnLeagueId(entry.leagueId));
   const firstSleeperSeason = sleeperChain[0].season;
   const existing = await getEspnLinkForLeagues(sleeperChain.map((entry) => entry.leagueId));
-  const hasCookies = espnCookiesConfigured() && espnAllowedLeagueIds().size > 0;
 
   const start = startEspnLinkAction.bind(null, leagueId);
   const remove = removeEspnLinkAction.bind(null, leagueId);
@@ -88,11 +86,8 @@ export default async function LinkLeaguesPage({ params, searchParams }: Props) {
               </form>
               <p className="text-xs text-gray-500">
                 It&apos;s the <span className="font-mono">leagueId=</span> number in your ESPN league&apos;s URL.
-                {!hasCookies && (
-                  <> Private ESPN leagues also need the <span className="font-mono">ESPN_S2</span> and{' '}
-                    <span className="font-mono">ESPN_SWID</span> cookies of a league member set on the server, and the
-                    league ID listed in <span className="font-mono">ESPN_ALLOWED_LEAGUE_IDS</span>.</>
-                )}
+                {' '}Private leagues work too: the next step shows you how to copy their seasons from your own
+                signed-in browser.
               </p>
               {error && ERRORS[error] && (
                 <p className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">{ERRORS[error]}</p>
