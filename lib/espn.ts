@@ -810,11 +810,22 @@ export async function getEspnTransactions(leagueId: string, week: number): Promi
 // ---------------------------------------------------------------------------
 // Linking helpers (commissioner setup page)
 
+/** An ESPN owner in one season, with what a commissioner would recognise them by. */
+export interface EspnOwnerSummary {
+  id: string;
+  /** ESPN username, often a default like ESPNFAN1234567890. */
+  name: string;
+  /** First and last name, when ESPN includes them. */
+  realName: string | null;
+  /** That season's team name(s). */
+  teams: string[];
+}
+
 export interface EspnSeasonSummary {
   season: number;
   name: string;
   teams: number;
-  members: { id: string; name: string }[];
+  members: EspnOwnerSummary[];
   /** Loaded from a commissioner's paste rather than read live. */
   pasted: boolean;
 }
@@ -828,14 +839,21 @@ export interface EspnDiscovery {
 
 function summarize(espnLeagueId: string, season: number, data: EspnLeagueData, pasted: boolean): EspnSeasonSummary {
   const members = new Map((data.members ?? []).map((member) => [member.id, member]));
-  const owners = new Set(
-    (data.teams ?? []).flatMap((team) => [team.primaryOwner, ...(team.owners ?? [])]).filter(Boolean) as string[],
-  );
+  const owners = new Map<string, string[]>();
+  for (const team of data.teams ?? []) {
+    for (const id of new Set([team.primaryOwner, ...(team.owners ?? [])])) {
+      if (id) owners.set(id, [...(owners.get(id) ?? []), teamName(team)]);
+    }
+  }
   return {
     season,
     name: data.settings?.name ?? `ESPN league ${espnLeagueId}`,
     teams: data.teams?.length ?? 0,
-    members: [...owners].map((id) => ({ id, name: memberName(members.get(id)) ?? id })),
+    members: [...owners].map(([id, teams]) => {
+      const member = members.get(id);
+      const realName = [member?.firstName, member?.lastName].map((part) => part?.trim()).filter(Boolean).join(' ');
+      return { id, name: memberName(member) ?? id, realName: realName || null, teams };
+    }),
     pasted,
   };
 }
@@ -888,7 +906,7 @@ export async function discoverEspnSeasons(espnLeagueId: string, beforeSeason: nu
 
 /** Best guess at which Sleeper user each ESPN member is, by display or real name. */
 export function suggestOwnerMap(
-  espnMembers: { id: string; name: string }[],
+  espnMembers: { id: string; name: string; realName?: string | null }[],
   sleeperUsers: { user_id: string; display_name: string; username?: string }[],
 ): Record<string, string> {
   const byName = new Map<string, string>();
@@ -901,7 +919,10 @@ export function suggestOwnerMap(
   }
   const result: Record<string, string> = {};
   for (const member of espnMembers) {
-    const match = byName.get(normalizePersonName(member.name).replace(/ /g, ''));
+    const match = [member.name, member.realName]
+      .filter((name): name is string => !!name)
+      .map((name) => byName.get(normalizePersonName(name).replace(/ /g, '')))
+      .find(Boolean);
     if (match) result[member.id] = match;
   }
   return result;

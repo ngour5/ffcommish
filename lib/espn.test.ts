@@ -257,6 +257,13 @@ describe('suggestOwnerMap', () => {
       ],
     )).toEqual({ [ALICE]: 's1', [BOB]: 's2' });
   });
+
+  it('matches a default ESPN username by the owner\'s real name', () => {
+    expect(suggestOwnerMap(
+      [{ id: 'x', name: 'ESPNFAN1539192024', realName: 'Jack Wolf' }],
+      [{ user_id: 'u1', display_name: 'JackWolf' }],
+    )).toEqual({ x: 'u1' });
+  });
 });
 
 describe('pasted ESPN seasons', () => {
@@ -430,5 +437,9 @@ describe('getLeagueChain with a linked ESPN league', () => {
     const result = await discoverEspnSeasons('12345', 2023);
     expect(result.seasons.map((entry) => [entry.season, entry.pasted, entry.teams])).toEqual([[2022, true, 4]]);
     expect(result.needsPaste).toEqual([2021, 2020]);
+    const members = result.seasons[0].members;
+    expect(members.find((member) => member.id === CARA)).toEqual({ id: CARA, name: 'Cara Lee', realName: 'Cara Lee', teams: ['Charlie'] });
+    expect(members.find((member) => member.id === ALICE)).toEqual({ id: ALICE, name: 'alice_ff', realName: null, teams: ['Team Alpha'] });
+    expect(members.find((member) => member.id === DAN)?.teams).toEqual(['Bravo']);
   });
 });
