@@ -354,11 +354,20 @@ export function teamName(team: EspnTeam): string {
     || `Team ${team.id}`;
 }
 
+/**
+ * An ESPN owner's real name as the site shows it: first name and last
+ * initial ("Jack W."), for privacy. Null when ESPN has no name.
+ */
+export function shortRealName(member: Pick<EspnMember, 'firstName' | 'lastName'> | undefined): string | null {
+  const first = member?.firstName?.trim();
+  const lastInitial = member?.lastName?.trim().charAt(0).toUpperCase();
+  if (!first) return lastInitial ? `${lastInitial}.` : null;
+  return lastInitial ? `${first} ${lastInitial}.` : first;
+}
+
 function memberName(member: EspnMember | undefined): string | null {
   if (!member) return null;
-  return member.displayName?.trim()
-    || [member.firstName, member.lastName].filter(Boolean).join(' ').trim()
-    || null;
+  return member.displayName?.trim() || shortRealName(member);
 }
 
 function mapOwner(memberId: string, link: Pick<EspnLink, 'ownerMap'>): string {
@@ -810,11 +819,27 @@ export async function getEspnTransactions(leagueId: string, week: number): Promi
 // ---------------------------------------------------------------------------
 // Linking helpers (commissioner setup page)
 
+/** An ESPN owner in one season, with what a commissioner would recognise them by. */
+export interface EspnOwnerSummary {
+  id: string;
+  /** ESPN username, often a default like ESPNFAN1234567890. */
+  name: string;
+  /** First name and last initial ("Jack W."), when ESPN includes them. */
+  realName: string | null;
+  /**
+   * Full first and last name, only to suggest a Sleeper match on the server.
+   * Never render it.
+   */
+  matchName: string | null;
+  /** That season's team name(s). */
+  teams: string[];
+}
+
 export interface EspnSeasonSummary {
   season: number;
   name: string;
   teams: number;
-  members: { id: string; name: string }[];
+  members: EspnOwnerSummary[];
   /** Loaded from a commissioner's paste rather than read live. */
   pasted: boolean;
 }
@@ -828,14 +853,21 @@ export interface EspnDiscovery {
 
 function summarize(espnLeagueId: string, season: number, data: EspnLeagueData, pasted: boolean): EspnSeasonSummary {
   const members = new Map((data.members ?? []).map((member) => [member.id, member]));
-  const owners = new Set(
-    (data.teams ?? []).flatMap((team) => [team.primaryOwner, ...(team.owners ?? [])]).filter(Boolean) as string[],
-  );
+  const owners = new Map<string, string[]>();
+  for (const team of data.teams ?? []) {
+    for (const id of new Set([team.primaryOwner, ...(team.owners ?? [])])) {
+      if (id) owners.set(id, [...(owners.get(id) ?? []), teamName(team)]);
+    }
+  }
   return {
     season,
     name: data.settings?.name ?? `ESPN league ${espnLeagueId}`,
     teams: data.teams?.length ?? 0,
-    members: [...owners].map((id) => ({ id, name: memberName(members.get(id)) ?? id })),
+    members: [...owners].map(([id, teams]) => {
+      const member = members.get(id);
+      const fullName = [member?.firstName, member?.lastName].map((part) => part?.trim()).filter(Boolean).join(' ');
+      return { id, name: memberName(member) ?? id, realName: shortRealName(member), matchName: fullName || null, teams };
+    }),
     pasted,
   };
 }
@@ -888,7 +920,7 @@ export async function discoverEspnSeasons(espnLeagueId: string, beforeSeason: nu
 
 /** Best guess at which Sleeper user each ESPN member is, by display or real name. */
 export function suggestOwnerMap(
-  espnMembers: { id: string; name: string }[],
+  espnMembers: { id: string; name: string; matchName?: string | null }[],
   sleeperUsers: { user_id: string; display_name: string; username?: string }[],
 ): Record<string, string> {
   const byName = new Map<string, string>();
@@ -901,7 +933,10 @@ export function suggestOwnerMap(
   }
   const result: Record<string, string> = {};
   for (const member of espnMembers) {
-    const match = byName.get(normalizePersonName(member.name).replace(/ /g, ''));
+    const match = [member.name, member.matchName]
+      .filter((name): name is string => !!name)
+      .map((name) => byName.get(normalizePersonName(name).replace(/ /g, '')))
+      .find(Boolean);
     if (match) result[member.id] = match;
   }
   return result;
