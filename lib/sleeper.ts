@@ -194,13 +194,14 @@ export async function getDraft(draftId: string, options?: { revalidate?: number 
   return parseDraft(value);
 }
 
-export function getUser(username: string) {
+/** A Sleeper user by username or user ID. */
+export function getUser(usernameOrId: string, options?: { revalidate?: number }) {
   return sleeperFetch<{
     user_id: string;
     username: string;
     display_name: string;
     avatar: string | null;
-  } | null>(`/user/${username}`);
+  } | null>(`/user/${encodeURIComponent(usernameOrId)}`, options);
 }
 
 export function getUserLeagues(userId: string, season: string) {

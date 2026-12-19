@@ -210,6 +210,7 @@ Mapping notes:
 | Sleeper concept | From ESPN |
 |---|---|
 | owner / user ID | `ownerMap[memberId]` (the commissioner's matching), else `espn-<guid>` |
+| owner name + avatar | a matched owner's Sleeper profile (`getUser` by user ID, cached 1h), so they read the same in ESPN and Sleeper years; an unmatched owner (or a profile that fails to load) keeps the ESPN username, else "First L." (`shortRealName`). `team_name` is always the ESPN team name |
 | roster ID | ESPN team ID |
 | week | ESPN scoring period (NFL week). A two-week playoff matchup becomes two weekly games, using `pointsByScoringPeriod`; periods' week lists are sorted, since ESPN doesn't always order them |
 | `playoff_week_start` | first week of matchup period `matchupPeriodCount + 1` |
@@ -226,4 +227,4 @@ Access: public ESPN leagues are read live and need nothing. ESPN answers 401/404
 
 Seasons before 2018 are requested from `/leagueHistory/{id}?seasonId=`, and a 401/404 retries the other URL form.
 
-Not carried over: Sleeper-keyed `scoring_settings` (so Writer's Notes projections fall back to averages on ESPN years), avatars, and traded draft picks.
+Not carried over: Sleeper-keyed `scoring_settings` (so Writer's Notes projections fall back to averages on ESPN years), avatars for owners not matched to a Sleeper account, and traded draft picks.

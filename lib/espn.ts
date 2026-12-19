@@ -480,7 +480,20 @@ export function toSleeperRosters(data: EspnLeagueData, link: Pick<EspnLink, 'own
   });
 }
 
-export function toSleeperUsers(data: EspnLeagueData, link: Pick<EspnLink, 'ownerMap'>): LeagueUser[] {
+/** A Sleeper account's public profile, for ESPN owners matched to it. */
+export type SleeperProfile = Pick<LeagueUser, 'user_id' | 'username' | 'display_name' | 'avatar'>;
+
+/**
+ * The season's owners as Sleeper users. An owner matched to a Sleeper account
+ * takes that account's name and avatar (when `profiles` has it), so they read
+ * the same in ESPN years as in Sleeper years; the team name stays ESPN's.
+ * Anyone else keeps their ESPN username, or "First L." when they have none.
+ */
+export function toSleeperUsers(
+  data: EspnLeagueData,
+  link: Pick<EspnLink, 'ownerMap'>,
+  profiles: Map<string, SleeperProfile> = new Map(),
+): LeagueUser[] {
   const members = new Map((data.members ?? []).map((member) => [member.id, member]));
   const users = new Map<string, LeagueUser>();
   for (const team of data.teams ?? []) {
@@ -488,12 +501,13 @@ export function toSleeperUsers(data: EspnLeagueData, link: Pick<EspnLink, 'owner
     memberIds.forEach((memberId, index) => {
       const userId = mapOwner(memberId, link);
       if (users.has(userId)) return;
+      const profile = profiles.get(userId);
       const name = memberName(members.get(memberId)) ?? teamName(team);
       users.set(userId, {
         user_id: userId,
-        username: name,
-        display_name: name,
-        avatar: null,
+        username: profile?.username || name,
+        display_name: profile?.display_name || name,
+        avatar: profile?.avatar ?? null,
         is_owner: members.get(memberId)?.isLeagueManager === true,
         metadata: index === 0 ? { team_name: teamName(team) } : {},
       });
@@ -752,7 +766,23 @@ export async function getEspnRosters(leagueId: string): Promise<Roster[]> {
 
 export async function getEspnUsers(leagueId: string): Promise<LeagueUser[]> {
   const { link, data } = await linkedSeason(leagueId);
-  return toSleeperUsers(data, link);
+  return toSleeperUsers(data, link, await sleeperProfiles(Object.values(link.ownerMap)));
+}
+
+/**
+ * Sleeper profiles of matched owners, cached for an hour (every ESPN season's
+ * users ask). One that fails to load keeps its ESPN name.
+ */
+async function sleeperProfiles(userIds: string[]): Promise<Map<string, SleeperProfile>> {
+  const { getUser } = await import('./sleeper');
+  const profiles = await Promise.all(
+    [...new Set(userIds)].map((userId) => getUser(userId, { revalidate: 3600 }).catch(() => null)),
+  );
+  return new Map(
+    profiles
+      .filter((profile): profile is SleeperProfile => !!profile?.user_id)
+      .map((profile) => [profile.user_id, profile]),
+  );
 }
 
 export async function getEspnMatchups(leagueId: string, week: number): Promise<Matchup[]> {

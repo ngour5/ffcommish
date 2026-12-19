@@ -135,6 +135,23 @@ describe('toSleeperRosters / toSleeperUsers', () => {
     });
     expect(users.find((u) => u.user_id === espnOwnerId(CARA))?.display_name).toBe('Cara L.');
   });
+
+  it('gives matched owners their Sleeper name and avatar, keeping the ESPN team name', () => {
+    const profiles = new Map([
+      ['sleeper-alice', { user_id: 'sleeper-alice', username: 'alice', display_name: 'AliceOnSleeper', avatar: 'a1' }],
+    ]);
+    const users = toSleeperUsers(season(), LINK, profiles);
+    expect(users.find((u) => u.user_id === 'sleeper-alice')).toMatchObject({
+      username: 'alice',
+      display_name: 'AliceOnSleeper',
+      avatar: 'a1',
+      metadata: { team_name: 'Team Alpha' },
+    });
+    // Matched, but the profile didn't load: keeps the ESPN name.
+    expect(users.find((u) => u.user_id === 'sleeper-bob')?.display_name).toBe('bobby');
+    // Not matched: keeps the ESPN name.
+    expect(users.find((u) => u.user_id === espnOwnerId(CARA))?.display_name).toBe('Cara L.');
+  });
 });
 
 describe('toSleeperMatchups', () => {
@@ -451,5 +468,27 @@ describe('getLeagueChain with a linked ESPN league', () => {
     expect(members.find((member) => member.id === CARA)).toEqual({ id: CARA, name: 'Cara L.', realName: 'Cara L.', matchName: 'Cara Lee', teams: ['Charlie'] });
     expect(members.find((member) => member.id === ALICE)).toEqual({ id: ALICE, name: 'alice_ff', realName: null, matchName: null, teams: ['Team Alpha'] });
     expect(members.find((member) => member.id === DAN)?.teams).toEqual(['Bravo']);
+  });
+
+  it('looks up matched owners\' Sleeper profiles for an ESPN season', async () => {
+    vi.stubEnv('DATABASE_URL', 'postgres://test');
+    const link = { sleeperLeagueId: 'S2023', espnLeagueId: '12345', seasons: [2022], ownerMap: LINK.ownerMap };
+    vi.doMock('./espn-links', () => ({
+      getEspnLinkForLeagues: async () => link,
+      getEspnLinkByEspnId: async () => link,
+      getEspnSnapshots: async () => new Map([[2022, trimEspnSeason({ ...season(), id: 12345, seasonId: 2022 })!]]),
+    }));
+    vi.stubGlobal('fetch', async (input: string | URL) => {
+      const url = String(input);
+      if (url.endsWith('/user/sleeper-alice')) {
+        return Response.json({ user_id: 'sleeper-alice', username: 'alice', display_name: 'AliceOnSleeper', avatar: null });
+      }
+      return new Response('not found', { status: 404 });
+    });
+
+    const { getLeagueUsers } = await import('./sleeper');
+    const users = await getLeagueUsers('espn-12345-2022');
+    expect(users.find((u) => u.user_id === 'sleeper-alice')?.display_name).toBe('AliceOnSleeper');
+    expect(users.find((u) => u.user_id === 'sleeper-bob')?.display_name).toBe('bobby');
   });
 });
