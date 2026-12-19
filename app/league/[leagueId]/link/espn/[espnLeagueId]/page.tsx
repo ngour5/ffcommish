@@ -73,13 +73,20 @@ export default async function EspnLinkPage({ params, searchParams }: Props) {
   // usernames like ESPNFAN1234567890 are only recognisable by team or real name.
   const espnMembers = new Map<
     string,
-    { id: string; name: string; realName: string | null; seasons: { season: number; teams: string[] }[] }
+    {
+      id: string;
+      name: string;
+      realName: string | null;
+      matchName: string | null;
+      seasons: { season: number; teams: string[] }[];
+    }
   >();
   for (const season of [...seasons].sort((a, b) => a.season - b.season)) {
     for (const member of season.members) {
       const known = espnMembers.get(member.id)
-        ?? { id: member.id, name: member.name, realName: null, seasons: [] };
+        ?? { id: member.id, name: member.name, realName: null, matchName: null, seasons: [] };
       known.realName ??= member.realName;
+      known.matchName ??= member.matchName;
       known.seasons.push({ season: season.season, teams: member.teams });
       espnMembers.set(member.id, known);
     }

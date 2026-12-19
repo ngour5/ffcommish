@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildSleeperPlayerIndex,
+  shortRealName,
   resolveSleeperPlayerId,
   rosterPositionsFromSlots,
   suggestOwnerMap,
@@ -132,7 +133,7 @@ describe('toSleeperRosters / toSleeperUsers', () => {
       is_owner: true,
       metadata: { team_name: 'Team Alpha' },
     });
-    expect(users.find((u) => u.user_id === espnOwnerId(CARA))?.display_name).toBe('Cara Lee');
+    expect(users.find((u) => u.user_id === espnOwnerId(CARA))?.display_name).toBe('Cara L.');
   });
 });
 
@@ -247,6 +248,15 @@ describe('toSleeperTransactions', () => {
   });
 });
 
+describe('shortRealName', () => {
+  it('shows a first name and last initial only', () => {
+    expect(shortRealName({ firstName: ' Jack ', lastName: 'wolf' })).toBe('Jack W.');
+    expect(shortRealName({ firstName: 'Jack' })).toBe('Jack');
+    expect(shortRealName({ lastName: 'Wolf' })).toBe('W.');
+    expect(shortRealName({})).toBeNull();
+  });
+});
+
 describe('suggestOwnerMap', () => {
   it('matches ESPN members to Sleeper users by display name or username', () => {
     expect(suggestOwnerMap(
@@ -260,7 +270,7 @@ describe('suggestOwnerMap', () => {
 
   it('matches a default ESPN username by the owner\'s real name', () => {
     expect(suggestOwnerMap(
-      [{ id: 'x', name: 'ESPNFAN1539192024', realName: 'Jack Wolf' }],
+      [{ id: 'x', name: 'ESPNFAN1539192024', matchName: 'Jack Wolf' }],
       [{ user_id: 'u1', display_name: 'JackWolf' }],
     )).toEqual({ x: 'u1' });
   });
@@ -438,8 +448,8 @@ describe('getLeagueChain with a linked ESPN league', () => {
     expect(result.seasons.map((entry) => [entry.season, entry.pasted, entry.teams])).toEqual([[2022, true, 4]]);
     expect(result.needsPaste).toEqual([2021, 2020]);
     const members = result.seasons[0].members;
-    expect(members.find((member) => member.id === CARA)).toEqual({ id: CARA, name: 'Cara Lee', realName: 'Cara Lee', teams: ['Charlie'] });
-    expect(members.find((member) => member.id === ALICE)).toEqual({ id: ALICE, name: 'alice_ff', realName: null, teams: ['Team Alpha'] });
+    expect(members.find((member) => member.id === CARA)).toEqual({ id: CARA, name: 'Cara L.', realName: 'Cara L.', matchName: 'Cara Lee', teams: ['Charlie'] });
+    expect(members.find((member) => member.id === ALICE)).toEqual({ id: ALICE, name: 'alice_ff', realName: null, matchName: null, teams: ['Team Alpha'] });
     expect(members.find((member) => member.id === DAN)?.teams).toEqual(['Bravo']);
   });
 });
