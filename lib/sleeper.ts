@@ -1,4 +1,15 @@
+import { isEspnLeagueId } from './espn-id';
+
 const BASE_URL = 'https://api.sleeper.app/v1';
+
+/**
+ * Linked ESPN seasons are served under virtual league IDs (`espn-<id>-<season>`)
+ * in Sleeper's shapes, so every caller here gets combined Sleeper + ESPN
+ * history without knowing about ESPN. Loaded lazily: it pulls in Prisma.
+ */
+function espn() {
+  return import('./espn');
+}
 const PLAYER_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 let playersCache: {
@@ -160,21 +171,25 @@ function parseList<T>(value: unknown, context: string, parseItem: (item: unknown
 }
 
 export async function getLeagueTransactions(leagueId: string, week: number, options?: { revalidate?: number }) {
+  if (isEspnLeagueId(leagueId)) return (await espn()).getEspnTransactions(leagueId, week);
   const value = await sleeperFetch<unknown>(`/league/${encodeURIComponent(leagueId)}/transactions/${week}`, options);
   return parseList(value, 'transactions', parseTransaction);
 }
 
 export async function getLeagueDrafts(leagueId: string, options?: { revalidate?: number }) {
+  if (isEspnLeagueId(leagueId)) return (await espn()).getEspnDrafts(leagueId);
   const value = await sleeperFetch<unknown>(`/league/${encodeURIComponent(leagueId)}/drafts`, options);
   return parseList(value, 'drafts', parseDraft);
 }
 
 export async function getDraftPicks(draftId: string, options?: { revalidate?: number }) {
+  if (isEspnLeagueId(draftId)) return (await espn()).getEspnDraftPicks(draftId);
   const value = await sleeperFetch<unknown>(`/draft/${encodeURIComponent(draftId)}/picks`, options);
   return parseList(value, 'draft picks', parseDraftPick);
 }
 
 export async function getDraft(draftId: string, options?: { revalidate?: number }) {
+  if (isEspnLeagueId(draftId)) return (await espn()).getEspnDraft(draftId);
   const value = await sleeperFetch<unknown>(`/draft/${encodeURIComponent(draftId)}`, options);
   return parseDraft(value);
 }
@@ -192,23 +207,28 @@ export function getUserLeagues(userId: string, season: string) {
   return sleeperFetch<League[]>(`/user/${userId}/leagues/nfl/${season}`);
 }
 
-export function getLeague(leagueId: string, options?: { revalidate?: number }) {
+export async function getLeague(leagueId: string, options?: { revalidate?: number }): Promise<League> {
+  if (isEspnLeagueId(leagueId)) return (await espn()).getEspnLeague(leagueId);
   return sleeperFetch<League>(`/league/${leagueId}`, options);
 }
 
-export function getLeagueRosters(leagueId: string, options?: { revalidate?: number }) {
+export async function getLeagueRosters(leagueId: string, options?: { revalidate?: number }): Promise<Roster[]> {
+  if (isEspnLeagueId(leagueId)) return (await espn()).getEspnRosters(leagueId);
   return sleeperFetch<Roster[]>(`/league/${leagueId}/rosters`, options);
 }
 
-export function getLeagueUsers(leagueId: string, options?: { revalidate?: number }) {
+export async function getLeagueUsers(leagueId: string, options?: { revalidate?: number }): Promise<LeagueUser[]> {
+  if (isEspnLeagueId(leagueId)) return (await espn()).getEspnUsers(leagueId);
   return sleeperFetch<LeagueUser[]>(`/league/${leagueId}/users`, options);
 }
 
-export function getLeagueMatchups(leagueId: string, week: number, options?: { revalidate?: number }) {
+export async function getLeagueMatchups(leagueId: string, week: number, options?: { revalidate?: number }): Promise<Matchup[]> {
+  if (isEspnLeagueId(leagueId)) return (await espn()).getEspnMatchups(leagueId, week);
   return sleeperFetch<Matchup[]>(`/league/${leagueId}/matchups/${week}`, options);
 }
 
-export function getLeagueWinnersBracket(leagueId: string, options?: { revalidate?: number }) {
+export async function getLeagueWinnersBracket(leagueId: string, options?: { revalidate?: number }): Promise<BracketMatch[]> {
+  if (isEspnLeagueId(leagueId)) return (await espn()).getEspnWinnersBracket(leagueId);
   return sleeperFetch<BracketMatch[]>(`/league/${leagueId}/winners_bracket`, options);
 }
 
@@ -302,20 +322,53 @@ export async function getLeagueChain(
   const chain: LeagueYearEntry[] = [];
   let currentId: string | null = leagueId;
   const visited = new Set<string>();
+  let espnChecked = false;
 
   while (currentId && !visited.has(currentId)) {
     visited.add(currentId);
-    const league = await getLeague(currentId, options);
+    const thisId: string = currentId;
+    let league: League;
+    try {
+      league = await getLeague(thisId, options);
+    } catch (error) {
+      // A linked ESPN season that ESPN won't serve shouldn't take down the
+      // Sleeper history in front of it: stop the chain there instead.
+      if (isEspnLeagueId(thisId) && chain.length > 0) break;
+      throw error;
+    }
     chain.unshift({
       season: league.season,
-      leagueId: currentId,
+      leagueId: thisId,
       playoffWeekStart: league.settings?.playoff_week_start,
       rosterPositions: league.roster_positions,
     });
     currentId = league.previous_league_id;
+
+    // Past the first Sleeper season, continue into its linked ESPN seasons.
+    if (!currentId && !espnChecked && !isEspnLeagueId(thisId)) {
+      espnChecked = true;
+      currentId = await linkedEspnPredecessor(chain);
+    }
   }
 
   return chain;
+}
+
+/** The newest linked ESPN season older than the chain's first Sleeper season. */
+async function linkedEspnPredecessor(chain: LeagueYearEntry[]): Promise<string | null> {
+  try {
+    const [{ getEspnLinkForLeagues }, { espnVirtualLeagueId }] = await Promise.all([
+      import('./espn-links'),
+      import('./espn-id'),
+    ]);
+    const link = await getEspnLinkForLeagues(chain.map((entry) => entry.leagueId));
+    if (!link) return null;
+    const firstSeason = Number(chain[0].season);
+    const previous = link.seasons.filter((season) => season < firstSeason).sort((a, b) => b - a)[0];
+    return previous !== undefined ? espnVirtualLeagueId(link.espnLeagueId, previous) : null;
+  } catch {
+    return null;
+  }
 }
 
 export interface Roster {

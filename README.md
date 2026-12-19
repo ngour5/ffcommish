@@ -10,6 +10,7 @@ A web app for writing and sharing weekly fantasy football power rankings, synced
 - **Team Home** — click a team name in the rankings to see the owner, league, a per-season year nav, and a chart of that team's rank per week.
 - **Survivor** — auto-computes weekly eliminations from Sleeper matchup data. Each week the lowest-scoring remaining team is knocked out; eliminations only lock in once Sleeper marks the week finalized (typically Tuesday morning), so mid-week the page shows "awaiting scores".
 - **Season Graph** — replays the regular season week by week. One chart shows every team's line for standings (playoff seed, with division leaders seeded first as Sleeper does), wins against the playoff bubble, or points (vs the league average, total, weekly against the median, and points against). Play or scrub through the weeks, hover a week to line everyone up, and click or shift-click teams to pin and compare them. A team spotlight below shows the pinned team's record, seed, points rank, all-play record, luck, best week, next opponent, and a bar for every game. Signed-in owners start on their own team.
+- **ESPN history** — a league that moved to Sleeper from ESPN can bring its ESPN seasons along. The commissioner opens the **Link other leagues** tile on the league page, enters the ESPN league ID, then picks the seasons and matches each ESPN owner to their Sleeper account (name matches are pre-filled). Private ESPN leagues, and most seasons before 2019, can't be read by the server: the commissioner opens each season's ESPN link in their own signed-in browser and pastes what it shows. Pasted seasons have scores, standings, playoffs and the draft, but not weekly lineups or transactions. From then on the Record Book, Owner Hub, Rivalries, player pages and the per-season pages (Season Graph, Survivor) treat the ESPN seasons as earlier years of the same league, so career stats combine both. ESPN seasons show an "ESPN" tag in the year selector.
 - **Writer's Notes** — collapsible reference panel on the edit page: the week's opponent (record and final score), next week's opponent with their record and a projected score, top/bottom starters, top bench player, injury flags, and which rostered players were on a bye that week or are on a bye the following week (a player who was in the lineup on his bye is called out in amber). Projections sum per-player Sleeper projections for each team's currently-set starters, scored with the league's own scoring settings; if the projection feed is unavailable the panel falls back to season scoring averages and labels them `avg` instead of `proj`.
 
 ## Access model
@@ -58,13 +59,15 @@ Fill in `.env.local`:
 
 If you're on the Vercel project already, `vercel env pull .env.local` fills the Postgres and Google vars in one shot.
 
-### 4. Apply database migrations
+### 4. Create the database tables
 
 ```bash
-npm run db:migrate
+npx dotenv -e .env.local -- prisma db push
 ```
 
-This runs `prisma migrate dev` against `DATABASE_URL_UNPOOLED` and creates the `User`, `Account`, `Session`, `VerificationToken`, and `LeagueRanking` tables.
+This syncs `prisma/schema.prisma` to the database at `DATABASE_URL_UNPOOLED`, creating the `User`, `Account`, `Session`, `VerificationToken`, `LeagueRanking`, `EspnLeagueLink`, and `EspnSeasonSnapshot` tables. On an existing database it only adds what's missing, and it stops instead of dropping data.
+
+Don't use `npm run db:migrate` (`prisma migrate dev`) on an existing database: the repo has no committed migrations, so Prisma sees drift and offers to reset the database, which deletes all its data.
 
 ### 5. Start the dev server
 
@@ -82,7 +85,7 @@ Open http://localhost:3000. Paste a Sleeper league ID (public — anyone's works
 | `npm run build` | Run `prisma generate` and build for production |
 | `npm run start` | Serve the production build |
 | `npm run lint` | Run ESLint |
-| `npm run db:migrate` | Apply Prisma migrations against `.env.local` |
+| `npm run db:migrate` | `prisma migrate dev` against `.env.local`. Fresh databases only; use `prisma db push` on an existing one (see step 4) |
 | `npm run db:studio` | Open Prisma Studio to inspect the database |
 
 ## Project layout

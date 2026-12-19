@@ -22,6 +22,8 @@ model User {
   accounts        Account[]
   sessions        Session[]
   rankings        LeagueRanking[]
+  espnLinks       EspnLeagueLink[]
+  espnSnapshots   EspnSeasonSnapshot[]
 }
 
 model Account {
@@ -73,4 +75,38 @@ model LeagueRanking {
 
   @@unique([leagueId, week])
   @@index([leagueId])
+}
+
+/// Older ESPN seasons attached to a Sleeper league's history (see lib/espn.ts).
+model EspnLeagueLink {
+  id              String   @id @default(cuid())
+  /// The first Sleeper season's league ID; ESPN seasons attach before it.
+  sleeperLeagueId String   @unique
+  /// An ESPN league belongs to one Sleeper league: its seasons' virtual IDs
+  /// (espn-<id>-<season>) must resolve to a single link.
+  espnLeagueId    String   @unique
+  seasons         Int[]
+  /// ESPN member ID (SWID GUID) -> Sleeper user ID.
+  ownerMap        Json
+  authorId        String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  author User @relation(fields: [authorId], references: [id])
+}
+
+/// One ESPN season pasted by a commissioner, for private leagues the server
+/// can't read. Trimmed to the fields lib/espn.ts uses (lib/espn-snapshot.ts).
+model EspnSeasonSnapshot {
+  id           String   @id @default(cuid())
+  espnLeagueId String
+  season       Int
+  data         Json
+  authorId     String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  author User @relation(fields: [authorId], references: [id])
+
+  @@unique([espnLeagueId, season])
 }

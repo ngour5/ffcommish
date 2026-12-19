@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import PlayerSearchTile from '@/components/league/PlayerSearchTile';
 import { isLeagueCommissioner } from '@/lib/auth';
+import { isEspnLeagueId } from '@/lib/espn-id';
 import { buildLeaguePlayerIndex } from '@/lib/players';
 import { getLeague, getLeagueChain, getPlayers } from '@/lib/sleeper';
 
@@ -43,7 +44,10 @@ export default async function LeaguePage({ params, searchParams }: Props) {
             </span>
           )}
         </div>
-        <p className="text-gray-500 text-sm mb-6 font-mono">{currentSeason}</p>
+        <p className="text-gray-500 text-sm mb-6 font-mono">
+          {currentSeason}
+          {isEspnLeagueId(leagueId) && <span className="ml-2 text-xs text-gray-400">· ESPN</span>}
+        </p>
 
         {chain.length > 1 && (
           <div className="flex gap-2 mb-8 overflow-x-auto pb-1">
@@ -64,6 +68,7 @@ export default async function LeaguePage({ params, searchParams }: Props) {
                   }`}
                 >
                   {season}
+                  {isEspnLeagueId(yearLeagueId) && <span className="ml-1 text-xs opacity-70">ESPN</span>}
                 </Link>
               );
             })}
@@ -159,6 +164,23 @@ export default async function LeaguePage({ params, searchParams }: Props) {
               Head-to-head records and matchup history across every season.
             </p>
           </Link>
+
+          {commish && !isEspnLeagueId(chainRootId) && (
+            <Link
+              href={`/league/${chainRootId}/link`}
+              className="group bg-gray-800 hover:bg-gray-700 border border-dashed border-gray-600 hover:border-green-500 rounded-2xl p-8 transition-all"
+            >
+              <div className="text-4xl mb-4">🔗</div>
+              <h2 className="text-xl font-bold text-white group-hover:text-green-400 transition-colors mb-2">
+                Link other leagues
+              </h2>
+              <p className="text-gray-400 text-sm">
+                {chain.some((entry) => isEspnLeagueId(entry.leagueId))
+                  ? 'Edit the linked ESPN seasons and owners.'
+                  : 'Add your league’s seasons from ESPN so the history covers every year.'}
+              </p>
+            </Link>
+          )}
         </div>
       </div>
     </div>
