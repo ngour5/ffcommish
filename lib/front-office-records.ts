@@ -12,6 +12,7 @@ import {
 } from './sleeper';
 import { getPlayerObservations, type PlayerObservation } from './player-records';
 import { loadSeasonHistory, ownerIds, type SeasonData } from './season-data';
+import { createRecordBookCache } from './record-book-cache';
 import type { RecordBookTimeframe } from './season-records';
 
 export type FrontOfficeRecordFormat = 'count' | 'points' | 'signed-points' | 'currency' | 'ratio';
@@ -847,41 +848,53 @@ function selectedChain(leagueChain: LeagueYearEntry[], timeframe: RecordBookTime
   return timeframe === 'all' ? leagueChain : leagueChain.slice(-Number(timeframe.slice(4)));
 }
 
-async function loadFrontOfficeSeason({ season, entry }: { season: SeasonData; entry: LeagueYearEntry }): Promise<{
+async function loadFrontOfficeSeason(season: SeasonData): Promise<{
   transactions: FrontOfficeTransactionEvent[];
   drafts: FrontOfficeDraftData[];
 }> {
+  const { leagueId } = season.entry;
   const options = season.completedSeason ? { revalidate: 86400 } : undefined;
   const [transactionWeeks, drafts] = await Promise.all([
-    Promise.all(season.weeklyMatchups.map((_, index) => getLeagueTransactions(entry.leagueId, index + 1, options))),
-    getLeagueDrafts(entry.leagueId, options),
+    Promise.all(season.weeklyMatchups.map((_, index) => getLeagueTransactions(leagueId, index + 1, options))),
+    loadCompletedDrafts(season, options),
   ]);
   const transactions = transactionWeeks.flatMap((weekTransactions, index) => weekTransactions.map((transaction) => ({
     season,
     week: index + 1,
     transaction,
   })));
+  return { transactions, drafts };
+}
+
+async function loadCompletedDrafts(season: SeasonData, options?: { revalidate: number }): Promise<FrontOfficeDraftData[]> {
+  const drafts = await getLeagueDrafts(season.entry.leagueId, options);
   const completedDrafts = drafts.filter((draft) => draft.status === 'complete');
-  const draftPicks = await Promise.all(completedDrafts.map(async (draft) => {
+  return Promise.all(completedDrafts.map(async (draft) => {
     const [draftDetails, picks] = await Promise.all([
       draft.slot_to_roster_id === null ? getDraft(draft.draft_id, options) : Promise.resolve(draft),
       getDraftPicks(draft.draft_id, options),
     ]);
     return { season, draft: draftDetails, picks };
   }));
-  return { transactions, drafts: draftPicks };
 }
 
-export async function getFrontOfficeRecords(
+const cachedFrontOfficeRecords = createRecordBookCache<FrontOfficeRecordBookData>();
+
+export function getFrontOfficeRecords(
   leagueChain: LeagueYearEntry[],
   timeframe: RecordBookTimeframe,
 ): Promise<FrontOfficeRecordBookData> {
   const chain = selectedChain(leagueChain, timeframe);
-  const [seasons, players] = await Promise.all([loadSeasonHistory(chain), getPlayers()]);
-  const sources = await Promise.all(seasons.map((season, index) => loadFrontOfficeSeason({
-    season,
-    entry: chain[index],
-  })));
+  return cachedFrontOfficeRecords(JSON.stringify(chain), () => loadFrontOfficeRecords(chain));
+}
+
+async function loadFrontOfficeRecords(chain: LeagueYearEntry[]): Promise<FrontOfficeRecordBookData> {
+  const history = loadSeasonHistory(chain);
+  const [seasons, players, sources] = await Promise.all([
+    history,
+    getPlayers(),
+    history.then((seasons) => Promise.all(seasons.map(loadFrontOfficeSeason))),
+  ]);
   const names = new Map<string, string>();
   for (const season of seasons) {
     for (const user of season.users) names.set(user.user_id, user.display_name || user.username || user.user_id);

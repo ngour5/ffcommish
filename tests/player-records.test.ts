@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { SeasonData } from '../lib/season-data';
 import { calculatePlayerRecords, filterPlayerRecords, getPlayerObservations, type PlayerRawStatObservation } from '../lib/player-records';
+import { createRecordBookCache } from '../lib/record-book-cache';
 import type { SleeperPlayer } from '../lib/sleeper';
 
 function playerMatchup(rosterId: number, matchupId: number, players: string[], starters: string[], playersPoints: Record<string, number>) {
@@ -195,4 +196,19 @@ test('does not publish a partial team raw-stat total when a starter is unmapped'
 
   assert.equal(record(records, 'Career Passing Yards').rows.length, 0);
   assert.equal(record(records, 'Player Career Passing Yards').rows[0].value, 250);
+});
+
+test('record book results share concurrent loads and retry after a failure', async () => {
+  const get = createRecordBookCache<number>();
+  let loads = 0;
+  const load = async () => ++loads;
+
+  const first = get('league-one', load);
+  assert.equal(get('league-one', load), first);
+  assert.equal(await first, 1);
+  assert.equal(await get('league-one', load), 1);
+  assert.equal(await get('league-two', load), 2);
+
+  await assert.rejects(get('league-three', async () => { throw new Error('Upstream failure'); }));
+  assert.equal(await get('league-three', load), 3);
 });

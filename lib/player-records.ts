@@ -3,6 +3,7 @@ import { getPlayers } from './sleeper';
 import { loadSeasonHistory, ownerIds, type SeasonData } from './season-data';
 import type { RecordBookTimeframe } from './season-records';
 import type { MatchupStage } from './matchup-records';
+import { createRecordBookCache } from './record-book-cache';
 import { getNflversePlayerStats } from './nflverse-player-stats';
 
 export type PlayerRecordFormat = 'count' | 'points' | 'percentage';
@@ -893,16 +894,28 @@ function selectedChain(leagueChain: LeagueYearEntry[], timeframe: RecordBookTime
   return timeframe === 'all' ? leagueChain : leagueChain.slice(-Number(timeframe.slice(4)));
 }
 
-export async function getPlayerRecords(leagueChain: LeagueYearEntry[], timeframe: RecordBookTimeframe, stage: PlayerRecordStage): Promise<PlayerRecordBookData> {
+const cachedPlayerRecords = createRecordBookCache<PlayerRecordBookData>();
+
+export function getPlayerRecords(leagueChain: LeagueYearEntry[], timeframe: RecordBookTimeframe, stage: PlayerRecordStage): Promise<PlayerRecordBookData> {
   const chain = selectedChain(leagueChain, timeframe);
+  return cachedPlayerRecords(JSON.stringify([stage, chain]), () => loadPlayerRecords(chain, stage));
+}
+
+async function loadPlayerRecords(chain: LeagueYearEntry[], stage: PlayerRecordStage): Promise<PlayerRecordBookData> {
   const [seasons, players] = await Promise.all([loadSeasonHistory(chain), getPlayers()]);
-  const playerIds = [...new Set(seasons.flatMap((season) => season.weeklyMatchups.flatMap((week) =>
-    week.flatMap((matchup) => [...(matchup.players ?? []), ...(matchup.starters ?? [])]),
-  )))];
+  const playerIds = new Set<string>();
+  for (const season of seasons) {
+    for (const week of season.weeklyMatchups) {
+      for (const matchup of week) {
+        for (const playerId of matchup.players ?? []) playerIds.add(playerId);
+        for (const playerId of matchup.starters ?? []) playerIds.add(playerId);
+      }
+    }
+  }
   const rawStats = await getNflversePlayerStats({
     seasons: seasons.map(({ entry }) => entry.season),
     players,
-    playerIds,
+    playerIds: [...playerIds],
   });
   const managers = new Map<string, string>();
   for (const season of seasons) {
