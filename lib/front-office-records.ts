@@ -177,39 +177,38 @@ function observationIndex(observations: PlayerObservation[]): Map<string, Player
   ]));
 }
 
-function transactionPlayerDropWeek(
-  events: FrontOfficeTransactionEvent[],
-  source: FrontOfficeTransactionEvent,
-  playerId: string,
-  rosterId: number,
-): number | null {
-  const key = seasonKey(source.season);
-  const futureDrops = completedTransactions(events)
-    .filter(({ season, week, transaction }) => seasonKey(season) === key
-      && week > source.week
-      && transaction.drops?.[playerId] === rosterId)
-    .map(({ week }) => week);
-  return futureDrops.length > 0 ? Math.min(...futureDrops) : null;
+function transactionDropIndex(events: FrontOfficeTransactionEvent[]): Map<string, number[]> {
+  const weeksByPlayer = new Map<string, number[]>();
+  for (const { season, week, transaction } of events) {
+    for (const [playerId, rosterId] of Object.entries(transaction.drops ?? {})) {
+      const key = `${seasonKey(season)}:${rosterId}:${playerId}`;
+      const weeks = weeksByPlayer.get(key) ?? [];
+      weeks.push(week);
+      weeksByPlayer.set(key, weeks);
+    }
+  }
+  for (const weeks of weeksByPlayer.values()) weeks.sort((first, second) => first - second);
+  return weeksByPlayer;
 }
 
 function pointsHeldAfterTransaction({
   event,
   playerId,
   rosterId,
-  events,
+  dropWeeks,
   observations,
 }: {
   event: FrontOfficeTransactionEvent;
   playerId: string;
   rosterId: number;
-  events: FrontOfficeTransactionEvent[];
+  dropWeeks: Map<string, number[]>;
   observations: Map<string, PlayerObservation>;
 }): number | null {
   const totalWeeks = event.season.weeklyMatchups.length;
   if (event.week >= totalWeeks) return null;
-  const nextDropWeek = transactionPlayerDropWeek(events, event, playerId, rosterId);
+  const nextDropWeek = dropWeeks.get(`${seasonKey(event.season)}:${rosterId}:${playerId}`)?.find((week) => week > event.week);
   let points = 0;
-  for (let week = event.week + 1; week <= totalWeeks && (nextDropWeek === null || week < nextDropWeek); week += 1) {
+  for (let week = event.week + 1; week <= totalWeeks && (nextDropWeek === undefined || week < nextDropWeek); week += 1) {
     const matchup = event.season.weeklyMatchups[week - 1]?.find((item) => item.roster_id === rosterId);
     if (!matchup) return null;
     if (!(matchup.starters ?? []).includes(playerId)) continue;
@@ -229,23 +228,24 @@ function pointsAfterDrop({
   event: FrontOfficeTransactionEvent;
   playerId: string;
   oldRosterId: number;
-  observations: PlayerObservation[];
+  observations: Map<string, PlayerObservation[]>;
 }): number | null {
   if (event.week >= event.season.weeklyMatchups.length) return null;
   let points = 0;
   for (let week = event.week + 1; week <= event.season.weeklyMatchups.length; week += 1) {
-    const playerRows = observations.filter((item) => item.season === event.season.entry.season
-      && item.week === week
-      && item.playerId === playerId
-      && item.rosterId !== oldRosterId
-      && item.started);
+    const playerRows = observations.get(`${event.season.entry.season}:${week}:${playerId}`) ?? [];
     const missingStartedPoints = event.season.weeklyMatchups[week - 1]?.some((matchup) =>
       matchup.roster_id !== oldRosterId
       && (matchup.starters ?? []).includes(playerId)
       && !Number.isFinite(matchup.players_points?.[playerId]),
     );
     if (missingStartedPoints) return null;
-    if (playerRows.length > 0) points += Math.max(...playerRows.map((item) => item.points));
+    let bestPoints: number | undefined;
+    for (const row of playerRows) {
+      if (row.rosterId === oldRosterId) continue;
+      bestPoints = bestPoints === undefined ? row.points : Math.max(bestPoints, row.points);
+    }
+    points += bestPoints ?? 0;
   }
   return points;
 }
@@ -286,6 +286,7 @@ function addActivityAndTradeRows({
   const costliest: FrontOfficeRecordRow[] = [];
   const observationByKey = observationIndex(observations);
   const finished = completedTransactions(events);
+  const dropWeeks = transactionDropIndex(finished);
   const pickPointsByOriginalSlot = draftPickOutcomeIndex(drafts, draftValues);
 
   for (const event of finished) {
@@ -336,7 +337,7 @@ function addActivityAndTradeRows({
         event,
         playerId,
         rosterId,
-        events: finished,
+        dropWeeks,
         observations: observationByKey,
       }));
       const sentValues = sent.map(([playerId]) => {
@@ -345,7 +346,7 @@ function addActivityAndTradeRows({
           event,
           playerId,
           rosterId: receivingRoster,
-          events: finished,
+          dropWeeks,
           observations: observationByKey,
         });
       });
@@ -461,7 +462,16 @@ function addWaiverRows({
   players: Record<string, SleeperPlayer>;
 }): void {
   const finished = completedTransactions(events);
+  const dropWeeks = transactionDropIndex(finished);
   const observationByKey = observationIndex(observations);
+  const startedByPlayerWeek = new Map<string, PlayerObservation[]>();
+  for (const observation of observations) {
+    if (!observation.started) continue;
+    const key = `${observation.season}:${observation.week}:${observation.playerId}`;
+    const rows = startedByPlayerWeek.get(key) ?? [];
+    rows.push(observation);
+    startedByPlayerWeek.set(key, rows);
+  }
   const waiverTotals = new Map<string, { value: number; pickups: number }>();
   const faabReturns = new Map<string, { points: number; dollars: number; pickups: number }>();
   const acquisitions: ScoredAcquisition[] = [];
@@ -480,7 +490,7 @@ function addWaiverRows({
           event,
           playerId,
           rosterId,
-          events: finished,
+          dropWeeks,
           observations: observationByKey,
         });
         if (value === null) continue;
@@ -544,7 +554,7 @@ function addWaiverRows({
 
     if (transaction.type === 'waiver' || transaction.type === 'free_agent') {
       for (const [playerId, oldRosterId] of Object.entries(transaction.drops ?? {})) {
-        const value = pointsAfterDrop({ event, playerId, oldRosterId, observations });
+        const value = pointsAfterDrop({ event, playerId, oldRosterId, observations: startedByPlayerWeek });
         const managerIds = lookup.ownersByRoster.get(oldRosterId) ?? [];
         if (value === null || managerIds.length === 0) continue;
         droppedRows.push(recordRow({
