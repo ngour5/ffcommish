@@ -233,6 +233,11 @@ export async function getLeagueWinnersBracket(leagueId: string, options?: { reva
   return sleeperFetch<BracketMatch[]>(`/league/${leagueId}/winners_bracket`, options);
 }
 
+export async function getLeagueLosersBracket(leagueId: string, options?: { revalidate?: number }): Promise<BracketMatch[]> {
+  if (isEspnLeagueId(leagueId)) return [];
+  return sleeperFetch<BracketMatch[]>(`/league/${leagueId}/losers_bracket`, options);
+}
+
 export function getNFLState() {
   return sleeperFetch<NFLState>(`/state/nfl`);
 }
@@ -313,6 +318,7 @@ export interface LeagueYearEntry {
   season: string;
   leagueId: string;
   playoffWeekStart?: number;
+  playoffTeams?: number;
   rosterPositions?: string[];
 }
 
@@ -341,6 +347,7 @@ export async function getLeagueChain(
       season: league.season,
       leagueId: thisId,
       playoffWeekStart: league.settings?.playoff_week_start,
+      playoffTeams: league.settings?.playoff_teams,
       rosterPositions: league.roster_positions,
     });
     currentId = league.previous_league_id;
@@ -376,6 +383,7 @@ export interface Roster {
   roster_id: number;
   owner_id: string;
   co_owners: string[] | null;
+  finalFinish?: number;
   settings: {
     wins: number;
     losses: number;

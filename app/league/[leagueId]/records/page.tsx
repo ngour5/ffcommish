@@ -96,7 +96,7 @@ export default async function CareerRecordsPage({ params, searchParams }: Props)
 
         <nav aria-label="Record categories" className="mb-6 flex flex-wrap gap-2">
           {[
-            { id: 'career' as const, label: 'Career', count: 25 },
+            { id: 'career' as const, label: 'Career', count: 26 },
             { id: 'seasons' as const, label: 'Seasons', count: 17 },
             { id: 'matchups' as const, label: 'Matchups', count: 9 },
             { id: 'players' as const, label: 'Players & Lineups', count: 78 },
@@ -239,7 +239,7 @@ async function RecordResults({
         key: row.managerId,
         managerIds: [row.managerId],
         managerName: row.managerName,
-        context: '',
+        context: row.context ?? '',
         value: row.value,
       })),
     }));

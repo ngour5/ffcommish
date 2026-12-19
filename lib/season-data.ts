@@ -1,4 +1,5 @@
 import {
+  getLeagueLosersBracket,
   getLeagueMatchups,
   getLeagueRosters,
   getLeagueUsers,
@@ -18,6 +19,7 @@ export interface SeasonData {
   users: LeagueUser[];
   weeklyMatchups: Matchup[][];
   winnersBracket: BracketGame[];
+  losersBracket?: BracketGame[];
 }
 
 export function ownerIds(roster: Roster): string[] {
@@ -44,6 +46,7 @@ export async function loadSeasonData(
   entry: LeagueYearEntry,
   currentNFLSeason: string,
   displayWeek: number,
+  includeLosersBracket = false,
 ): Promise<SeasonData> {
   const options = entry.season < currentNFLSeason ? { revalidate: 86400 } : undefined;
   const completedWeeks = completedWeeksForSeason({
@@ -52,12 +55,18 @@ export async function loadSeasonData(
     displayWeek,
   });
   const playoffWeekStart = entry.playoffWeekStart ?? 15;
-  const [rosters, users, winnersBracket, weeklyMatchups] = await Promise.all([
+  const [rosters, users, winnersBracket, losersBracket, weeklyMatchups] = await Promise.all([
     getLeagueRosters(entry.leagueId, options),
     getLeagueUsers(entry.leagueId, options),
     completedWeeks >= playoffWeekStart
       ? getLeagueWinnersBracket(entry.leagueId, options)
       : Promise.resolve<BracketGame[]>([]),
+    includeLosersBracket && completedWeeks >= playoffWeekStart
+      ? getLeagueLosersBracket(entry.leagueId, options).catch((error: unknown) => {
+          console.error('Failed to load consolation bracket', entry.leagueId, error);
+          return undefined;
+        })
+      : undefined,
     Promise.all(Array.from({ length: completedWeeks }, (_, index) =>
       getLeagueMatchups(entry.leagueId, index + 1, options),
     )),
@@ -70,12 +79,13 @@ export async function loadSeasonData(
     users,
     weeklyMatchups,
     winnersBracket,
+    ...(losersBracket ? { losersBracket } : {}),
   };
 }
 
-export async function loadSeasonHistory(entries: LeagueYearEntry[]): Promise<SeasonData[]> {
+export async function loadSeasonHistory(entries: LeagueYearEntry[], includeLosersBracket = false): Promise<SeasonData[]> {
   const nflState = await getNFLState();
   return Promise.all(entries.map((entry) =>
-    loadSeasonData(entry, nflState.season, nflState.display_week),
+    loadSeasonData(entry, nflState.season, nflState.display_week, includeLosersBracket),
   ));
 }
