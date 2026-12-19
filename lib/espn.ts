@@ -37,13 +37,13 @@ import type {
   SleeperTransaction,
 } from './sleeper';
 import { getEspnLinkByEspnId, getEspnSnapshots, type EspnLink } from './espn-links';
-import { espnOwnerId, espnVirtualLeagueId, parseEspnLeagueId } from './espn-id';
+import { SAME_AS_PREFIX, espnOwnerId, espnVirtualLeagueId, parseEspnLeagueId } from './espn-id';
 import { ESPN_HISTORY_CUTOFF } from './espn-snapshot';
 
 const ESPN_BASE_URL = 'https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl';
 const MEMORY_TTL_MS = 10 * 60 * 1000;
 
-export { espnOwnerId, espnVirtualLeagueId, isEspnLeagueId, parseEspnLeagueId } from './espn-id';
+export { SAME_AS_PREFIX, espnOwnerId, espnVirtualLeagueId, isEspnLeagueId, parseEspnLeagueId } from './espn-id';
 
 // ---------------------------------------------------------------------------
 // Raw ESPN shapes (only the fields read here)
@@ -365,13 +365,35 @@ export function shortRealName(member: Pick<EspnMember, 'firstName' | 'lastName'>
   return lastInitial ? `${first} ${lastInitial}.` : first;
 }
 
-function memberName(member: EspnMember | undefined): string | null {
-  if (!member) return null;
-  return member.displayName?.trim() || shortRealName(member);
+/** ESPN's default username (ESPNFAN1234567890), which says nothing about who someone is. */
+export function isDefaultEspnName(name: string): boolean {
+  return /^espnfan\d+$/i.test(name.trim());
 }
 
+function memberName(member: EspnMember | undefined): string | null {
+  if (!member) return null;
+  const displayName = member.displayName?.trim();
+  if (displayName && !isDefaultEspnName(displayName)) return displayName;
+  return shortRealName(member) ?? (displayName || null);
+}
+
+/**
+ * The owner ID an ESPN member's teams go under: their Sleeper account, or
+ * (for someone with two ESPN accounts) wherever the account they're marked
+ * as the same person as goes, or else an ESPN-only owner ID.
+ */
 function mapOwner(memberId: string, link: Pick<EspnLink, 'ownerMap'>): string {
-  return link.ownerMap[memberId] || espnOwnerId(memberId);
+  const path: string[] = [];
+  let current = memberId;
+  while (!path.includes(current)) {
+    path.push(current);
+    const target = link.ownerMap[current];
+    if (!target) return espnOwnerId(current);
+    if (!target.startsWith(SAME_AS_PREFIX)) return target;
+    current = target.slice(SAME_AS_PREFIX.length);
+  }
+  // Accounts marked as each other: every one of them lands on the same ID.
+  return espnOwnerId(path.slice(path.indexOf(current)).sort()[0]);
 }
 
 function regularSeasonPeriods(data: EspnLeagueData): number {
@@ -460,7 +482,8 @@ export function toSleeperRosters(data: EspnLeagueData, link: Pick<EspnLink, 'own
   const divisionIds = [...(data.settings?.scheduleSettings?.divisions ?? [])].map((d) => d.id).sort((a, b) => a - b);
   return (data.teams ?? []).map((team) => {
     const memberIds = [...new Set([team.primaryOwner, ...(team.owners ?? [])].filter((id): id is string => !!id))];
-    const ownerIds = memberIds.map((id) => mapOwner(id, link));
+    // Two ESPN accounts of one person can co-own a team: list them once.
+    const ownerIds = [...new Set(memberIds.map((id) => mapOwner(id, link)))];
     const record = team.record?.overall ?? {};
     const points = record.pointsFor ?? seasonPointsFor(data, team.id);
     const divisionIndex = team.divisionId !== undefined ? divisionIds.indexOf(team.divisionId) : -1;
@@ -766,7 +789,7 @@ export async function getEspnRosters(leagueId: string): Promise<Roster[]> {
 
 export async function getEspnUsers(leagueId: string): Promise<LeagueUser[]> {
   const { link, data } = await linkedSeason(leagueId);
-  return toSleeperUsers(data, link, await sleeperProfiles(Object.values(link.ownerMap)));
+  return toSleeperUsers(data, link, await sleeperProfiles(Object.values(link.ownerMap).filter((value) => !value.startsWith(SAME_AS_PREFIX))));
 }
 
 /**
@@ -968,6 +991,19 @@ export function suggestOwnerMap(
       .map((name) => byName.get(normalizePersonName(name).replace(/ /g, '')))
       .find(Boolean);
     if (match) result[member.id] = match;
+  }
+  // ESPN accounts with the same full name are likely one person who signed up
+  // twice: give them the same Sleeper match, or mark them as the same person.
+  const byFullName = new Map<string, string[]>();
+  for (const member of espnMembers) {
+    const key = member.matchName ? normalizePersonName(member.matchName).replace(/ /g, '') : '';
+    if (key) byFullName.set(key, [...(byFullName.get(key) ?? []), member.id]);
+  }
+  for (const ids of byFullName.values()) {
+    if (ids.length < 2) continue;
+    const sleeperMatch = ids.map((id) => result[id]).find(Boolean);
+    for (const id of ids.slice(1)) result[id] ??= sleeperMatch ?? `${SAME_AS_PREFIX}${ids[0]}`;
+    if (sleeperMatch) result[ids[0]] ??= sleeperMatch;
   }
   return result;
 }

@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { isLeagueCommissioner } from '@/lib/auth';
 import { auth } from '@/lib/auth-config';
-import { isEspnLeagueId } from '@/lib/espn-id';
+import { SAME_AS_PREFIX, isEspnLeagueId } from '@/lib/espn-id';
 import { deleteEspnLink, getEspnLinkByEspnId, saveEspnLink, saveEspnSnapshots } from '@/lib/espn-links';
 import { parseEspnPaste } from '@/lib/espn-snapshot';
 import { getLeagueChain, getLeagueUsers } from '@/lib/sleeper';
@@ -53,10 +53,17 @@ export async function saveEspnLinkAction(leagueId: string, espnLeagueId: string,
   // Owners may only map to people who have been in this Sleeper league.
   const usersBySeason = await Promise.all(chain.map((entry) => getLeagueUsers(entry.leagueId).catch(() => [])));
   const sleeperUserIds = new Set(usersBySeason.flat().map((user) => user.user_id));
+  // Or to another ESPN owner on this form, for someone with two ESPN accounts.
+  const memberIds = new Set(
+    [...formData.keys()].filter((key) => key.startsWith('owner:')).map((key) => key.slice('owner:'.length)),
+  );
   const ownerMap: Record<string, string> = {};
   for (const [key, value] of formData.entries()) {
-    if (!key.startsWith('owner:') || typeof value !== 'string' || !sleeperUserIds.has(value)) continue;
-    ownerMap[key.slice('owner:'.length)] = value;
+    if (!key.startsWith('owner:') || typeof value !== 'string') continue;
+    const memberId = key.slice('owner:'.length);
+    const sameAs = value.startsWith(SAME_AS_PREFIX) ? value.slice(SAME_AS_PREFIX.length) : null;
+    const valid = sameAs !== null ? sameAs !== memberId && memberIds.has(sameAs) : sleeperUserIds.has(value);
+    if (valid) ownerMap[memberId] = value;
   }
 
   try {

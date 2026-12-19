@@ -170,7 +170,7 @@ prisma/
 - **`User`** — email, name, image, `sleeperUsername`, `sleeperUserId`, standard `createdAt`/`updatedAt`. Auth.js requires `emailVerified DateTime?`.
 - **`Account`** / **`Session`** / **`VerificationToken`** — Auth.js adapter tables.
 - **`EspnSeasonSnapshot`** — one pasted ESPN season: `espnLeagueId`, `season` (unique together), `data: Json` (trimmed by `lib/espn-snapshot.ts`), `authorId` FK to `User`.
-- **`EspnLeagueLink`** — `sleeperLeagueId` (unique; the first Sleeper season's league ID), `espnLeagueId` (unique: an ESPN league belongs to one Sleeper league, so its virtual IDs resolve to one link), `seasons: Int[]`, `ownerMap: Json` (ESPN member GUID → Sleeper user ID of someone in the Sleeper league), `authorId` FK to `User`.
+- **`EspnLeagueLink`** — `sleeperLeagueId` (unique; the first Sleeper season's league ID), `espnLeagueId` (unique: an ESPN league belongs to one Sleeper league, so its virtual IDs resolve to one link), `seasons: Int[]`, `ownerMap: Json` (ESPN member GUID → Sleeper user ID of someone in the Sleeper league, or `espn:<GUID>` for "same person as" another ESPN member, for someone with two ESPN accounts), `authorId` FK to `User`.
 - **`LeagueRanking`** — `{ leagueId, week }` unique; `data: Json` stores `{ teams, isDraft }`; `authorId` FK to `User`. Indexed on `leagueId` for `getAllRankedWeeks`. Each team carries `owners: string[]` (co-owned teams from a sheet import — e.g. an owner cell `"Alice & Bob"` — are stored as `["Alice", "Bob"]`); older rows with a single `ownerName` string are normalized on read.
 
 `lib/rankings-store.ts` upserts on `(leagueId, week)` and always attributes the row to the current session's `User.id`.
@@ -209,7 +209,7 @@ Mapping notes:
 
 | Sleeper concept | From ESPN |
 |---|---|
-| owner / user ID | `ownerMap[memberId]` (the commissioner's matching), else `espn-<guid>` |
+| owner / user ID | `ownerMap[memberId]` (the commissioner's matching, following `espn:<guid>` "same person as" entries), else `espn-<guid>`; one person's two accounts on a team count once |
 | owner name + avatar | a matched owner's Sleeper profile (`getUser` by user ID, cached 1h), so they read the same in ESPN and Sleeper years; an unmatched owner (or a profile that fails to load) keeps the ESPN username, else "First L." (`shortRealName`). `team_name` is always the ESPN team name |
 | roster ID | ESPN team ID |
 | week | ESPN scoring period (NFL week). A two-week playoff matchup becomes two weekly games, using `pointsByScoringPeriod`; periods' week lists are sorted, since ESPN doesn't always order them |

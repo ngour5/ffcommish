@@ -22,3 +22,9 @@ export function parseEspnLeagueId(leagueId: string): { espnLeagueId: string; sea
 export function espnOwnerId(memberId: string): string {
   return `espn-${memberId.replace(/[{}]/g, '').toLowerCase()}`;
 }
+
+/**
+ * Owner-map value marking an ESPN member as the same person as another ESPN
+ * member (`espn:<memberId>`), for someone who used two ESPN accounts.
+ */
+export const SAME_AS_PREFIX = 'espn:';
