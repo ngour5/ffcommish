@@ -69,14 +69,29 @@ export default async function EspnLinkPage({ params, searchParams }: Props) {
   for (const users of usersBySeason) for (const user of users) sleeperUsers.set(user.user_id, user);
   const sleeperOptions = [...sleeperUsers.values()].sort((a, b) => a.display_name.localeCompare(b.display_name));
 
-  const espnMembers = new Map<string, { id: string; name: string; seasons: number[] }>();
-  for (const season of seasons) {
+  // Each ESPN owner across seasons, with their team name each year: default
+  // usernames like ESPNFAN1234567890 are only recognisable by team or real name.
+  const espnMembers = new Map<
+    string,
+    {
+      id: string;
+      name: string;
+      realName: string | null;
+      matchName: string | null;
+      seasons: { season: number; teams: string[] }[];
+    }
+  >();
+  for (const season of [...seasons].sort((a, b) => a.season - b.season)) {
     for (const member of season.members) {
-      const known = espnMembers.get(member.id);
-      if (known) known.seasons.push(season.season);
-      else espnMembers.set(member.id, { ...member, seasons: [season.season] });
+      const known = espnMembers.get(member.id)
+        ?? { id: member.id, name: member.name, realName: null, matchName: null, seasons: [] };
+      known.realName ??= member.realName;
+      known.matchName ??= member.matchName;
+      known.seasons.push({ season: season.season, teams: member.teams });
+      espnMembers.set(member.id, known);
     }
   }
+  const ownerLabel = (member: { name: string; realName: string | null }) => member.realName ?? member.name;
   const sameLeague = existing?.espnLeagueId === espnLeagueId;
   const suggested = suggestOwnerMap([...espnMembers.values()], sleeperOptions);
   const ownerDefault = (memberId: string) =>
@@ -189,12 +204,23 @@ export default async function EspnLinkPage({ params, searchParams }: Props) {
               </p>
               <div className="space-y-2">
                 {[...espnMembers.values()]
-                  .sort((a, b) => a.name.localeCompare(b.name))
+                  .sort((a, b) => ownerLabel(a).localeCompare(ownerLabel(b)))
                   .map((member) => (
                     <div key={member.id} className="flex items-center justify-between gap-4 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2">
-                      <div>
-                        <div className="text-white text-sm">{member.name}</div>
-                        <div className="text-xs text-gray-500">ESPN {member.seasons.sort().join(', ')}</div>
+                      <div className="min-w-0">
+                        <div className="text-white text-sm">
+                          {ownerLabel(member)}
+                          {member.realName && member.realName !== member.name && (
+                            <span className="ml-2 text-xs text-gray-500">{member.name}</span>
+                          )}
+                        </div>
+                        <ul className="text-xs text-gray-400 mt-0.5">
+                          {member.seasons.map(({ season, teams }) => (
+                            <li key={season}>
+                              <span className="text-gray-500">{season}</span> {teams.join(' / ')}
+                            </li>
+                          ))}
+                        </ul>
                       </div>
                       <select
                         name={`owner:${member.id}`}
