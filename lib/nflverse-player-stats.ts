@@ -271,14 +271,19 @@ async function loadNflversePlayerStats({ seasons, players, playerIds }: Nflverse
     const year = Number(season);
     return /^\d{4}$/.test(season) && Number.isInteger(year) && year >= FIRST_SUPPORTED_SEASON && year <= new Date().getUTCFullYear();
   });
-  const perSeason = await Promise.all(supportedSeasons.map((season) => loadSeasonStats({
-    season,
-    playerIds,
-    players,
-    playerIdSet,
-    defenseIdsByTeam,
-  })));
-  return perSeason.flat();
+  const result: PlayerRawStatObservation[][] = [];
+  const concurrentSeasons = 3;
+  for (let index = 0; index < supportedSeasons.length; index += concurrentSeasons) {
+    const batch = supportedSeasons.slice(index, index + concurrentSeasons);
+    result.push(...await Promise.all(batch.map((season) => loadSeasonStats({
+      season,
+      playerIds,
+      players,
+      playerIdSet,
+      defenseIdsByTeam,
+    }))));
+  }
+  return result.flat();
 }
 
 export function getNflversePlayerStats(input: NflversePlayerStatsInput): Promise<PlayerRawStatObservation[]> {
