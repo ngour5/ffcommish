@@ -13,6 +13,7 @@ export interface CareerRecordRow {
   managerId: string;
   managerName: string;
   value: number;
+  context?: string;
 }
 
 export interface CareerRecord {
@@ -40,6 +41,7 @@ interface MutableManagerStats {
   id: string;
   name: string;
   activeSeasons: Set<string>;
+  finishesBySeason: Map<string, number>;
   regularWeeks: number;
   wins: number;
   losses: number;
@@ -93,6 +95,7 @@ function emptyManager(id: string, name: string): MutableManagerStats {
     id,
     name,
     activeSeasons: new Set(),
+    finishesBySeason: new Map(),
     regularWeeks: 0,
     wins: 0,
     losses: 0,
@@ -413,6 +416,40 @@ function processPlayoffs(
   }
 }
 
+function recordFinalFinishes(
+  season: SeasonData,
+  managers: Map<string, MutableManagerStats>,
+): void {
+  const leagueSize = season.rosters.length;
+  const finishes = new Map<number, number>();
+  function readPlacementGames(games: BracketGame[], offset: number) {
+    for (const { p, w, l } of games) {
+      if (p == null || !Number.isInteger(p) || p < 1 || p + offset >= leagueSize || w == null || l == null || w === l) continue;
+      finishes.set(w, p + offset);
+      finishes.set(l, p + offset + 1);
+    }
+  }
+
+  const championshipComplete = season.winnersBracket.some(({ p, w, l }) => p === 1 && w != null && l != null);
+  if (season.completedSeason || championshipComplete) {
+    readPlacementGames(season.winnersBracket, 0);
+    const playoffTeams = season.entry.playoffTeams;
+    if (playoffTeams && season.losersBracket) readPlacementGames(season.losersBracket, playoffTeams);
+  }
+
+  for (const roster of season.rosters) {
+    const platformFinish = roster.finalFinish;
+    const finish = platformFinish != null && Number.isInteger(platformFinish) && platformFinish >= 1 && platformFinish <= leagueSize
+      ? platformFinish
+      : finishes.get(roster.roster_id);
+    if (finish === undefined) continue;
+    for (const ownerId of ownerIds(roster)) {
+      const history = managers.get(ownerId)?.finishesBySeason;
+      if (history) history.set(season.entry.season, Math.min(finish, history.get(season.entry.season) ?? finish));
+    }
+  }
+}
+
 function makeMetrics(): MetricSpec[] {
   const regularWeeks = (manager: MutableManagerStats) => manager.regularWeeks > 0;
   const playoffs = (manager: MutableManagerStats) => manager.playoffAppearanceSeasons.size > 0;
@@ -449,6 +486,10 @@ function makeMetrics(): MetricSpec[] {
         : null),
     stat({ ...regular, id: '08', title: 'Blowout wins', description: 'Regular-season victories by 30 points or more.', format: 'count' }, 'blowoutWins'),
     stat({ ...regular, id: '09', title: 'Narrow wins', description: 'Regular-season victories by five points or fewer.', format: 'count' }, 'narrowWins'),
+    metric({ ...regular, id: '26', stage: 'playoffs', title: 'Average finish', description: 'Average final position across seasons with a recorded playoff or consolation finish. Lower is better.', direction: 'low' },
+      ({ finishesBySeason }) => finishesBySeason.size > 0
+        ? [...finishesBySeason.values()].reduce((total, finish) => total + finish, 0) / finishesBySeason.size
+        : null),
     stat({ ...regular, id: '10', category: 'Scoring', title: 'Career points', description: "Regular-season points scored in the league's own scoring system.", format: 'points' }, 'regularPoints'),
     stat({ ...regular, id: '11', category: 'Scoring', title: 'High-score weeks', description: "Weeks finished as the league's scoring leader, including tied leaders.", format: 'count' }, 'highScoreWeeks'),
     metric({ ...regular, id: '12', category: 'Scoring', title: 'Top-half consistency', description: "The share of weeks finished in the league's top half; ties at the cutoff count.", format: 'percentage' },
@@ -482,6 +523,7 @@ function makeMetrics(): MetricSpec[] {
     if (spec.id === '24') return { ...spec, direction: 'high', read: (manager) => manager.opponentGames > 0 ? manager.opponentPoints / manager.opponentGames : null };
     if (spec.id === '25') return { ...spec, direction: 'low', read: (manager) => manager.opponentGames > 0 ? manager.opponentPoints / manager.opponentGames : null };
     if (spec.id === '22') return { ...spec, direction: 'high', read: (manager) => regularWeeks(manager) ? manager.scheduleLuck : null };
+    if (spec.id === '26') return spec;
     if (spec.stage === 'playoffs') return { ...spec, direction: 'high', read: (manager) => playoffs(manager) ? spec.read(manager) : null };
     return { ...spec, direction: 'high', read: (manager) => regularWeeks(manager) ? spec.read(manager) : null };
   });
@@ -492,7 +534,14 @@ function createRecords(managers: MutableManagerStats[]): CareerRecord[] {
     ...record,
     rows: managers.flatMap((manager) => {
       const value = read(manager);
-      return value === null ? [] : [{ managerId: manager.id, managerName: manager.name, value }];
+      if (value === null) return [];
+      const seasons = manager.finishesBySeason.size;
+      return [{
+        managerId: manager.id,
+        managerName: manager.name,
+        value,
+        ...(record.id === '26' ? { context: `${seasons} ${seasons === 1 ? 'season' : 'seasons'}` } : {}),
+      }];
     }).sort((first, second) => {
       const difference = direction === 'high' ? second.value - first.value : first.value - second.value;
       return difference || first.managerName.localeCompare(second.managerName);
@@ -505,7 +554,10 @@ export async function getCareerRecords(
   timeframe: 'all' | 'last3' | 'last5',
 ): Promise<CareerPageData> {
   const selectedChain = timeframe === 'all' ? leagueChain : leagueChain.slice(-Number(timeframe.slice(4)));
-  const seasons = await loadSeasonHistory(selectedChain);
+  return calculateCareerRecords(await loadSeasonHistory(selectedChain, true));
+}
+
+export function calculateCareerRecords(seasons: SeasonData[]): CareerPageData {
   const managers = new Map<string, MutableManagerStats>();
   const names = new Map<string, string>();
 
@@ -522,6 +574,7 @@ export async function getCareerRecords(
     const playoffWeekStart = season.entry.playoffWeekStart ?? 15;
     processRegularSeason(season, playoffWeekStart, managers, names);
     processPlayoffs(season, playoffWeekStart, managers, names);
+    recordFinalFinishes(season, managers);
   }
 
   const rows = [...managers.values()];

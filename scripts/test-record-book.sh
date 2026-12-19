@@ -14,6 +14,7 @@ trap 'rm -rf "$test_output"' EXIT INT TERM
   --esModuleInterop \
   --outDir "$test_output" \
   node_modules/next/types/global.d.ts \
+  tests/career-records.test.ts \
   tests/season-records.test.ts \
   tests/matchup-records.test.ts \
   tests/streak-records.test.ts \
@@ -24,6 +25,7 @@ trap 'rm -rf "$test_output"' EXIT INT TERM
   tests/sleeper.test.ts
 
 NODE_PATH="$PWD/node_modules" node --test \
+  "$test_output/tests/career-records.test.js" \
   "$test_output/tests/season-records.test.js" \
   "$test_output/tests/matchup-records.test.js" \
   "$test_output/tests/streak-records.test.js" \

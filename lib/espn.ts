@@ -65,6 +65,8 @@ export interface EspnTeam {
   owners?: string[];
   primaryOwner?: string;
   divisionId?: number;
+  rankFinal?: number;
+  rankCalculatedFinal?: number;
   record?: { overall?: { wins?: number; losses?: number; ties?: number; pointsFor?: number } };
 }
 
@@ -486,11 +488,13 @@ export function toSleeperRosters(data: EspnLeagueData, link: Pick<EspnLink, 'own
     const ownerIds = [...new Set(memberIds.map((id) => mapOwner(id, link)))];
     const record = team.record?.overall ?? {};
     const points = record.pointsFor ?? seasonPointsFor(data, team.id);
+    const finalFinish = team.rankFinal || team.rankCalculatedFinal;
     const divisionIndex = team.divisionId !== undefined ? divisionIds.indexOf(team.divisionId) : -1;
     return {
       roster_id: team.id,
       owner_id: ownerIds[0] ?? `espn-team-${team.id}`,
       co_owners: ownerIds.length > 1 ? ownerIds.slice(1) : null,
+      ...(finalFinish ? { finalFinish } : {}),
       settings: {
         wins: record.wins ?? 0,
         losses: record.losses ?? 0,
