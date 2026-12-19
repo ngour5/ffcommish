@@ -265,6 +265,46 @@ describe('toSleeperTransactions', () => {
   });
 });
 
+describe('one person with two ESPN accounts', () => {
+  /** Bravo co-owned by Bob's two accounts; DAN is Bob's second account. */
+  function twoAccounts(): EspnLeagueData {
+    const data = season();
+    data.members = [
+      ...(data.members ?? []).filter((m) => m.id !== DAN),
+      { id: DAN, displayName: 'ESPNFAN4908364805', firstName: 'Bob', lastName: 'Smith' },
+    ];
+    return data;
+  }
+
+  it('lists them once when both map to the same Sleeper account', () => {
+    const link = { ...LINK, ownerMap: { ...LINK.ownerMap, [DAN]: 'sleeper-bob' } };
+    expect(toSleeperRosters(twoAccounts(), link)[1]).toMatchObject({ owner_id: 'sleeper-bob', co_owners: null });
+    expect(toSleeperUsers(twoAccounts(), link).filter((u) => u.user_id === 'sleeper-bob')).toHaveLength(1);
+  });
+
+  it('follows "same person as" to the other account\'s owner', () => {
+    const toSleeper = { ...LINK, ownerMap: { ...LINK.ownerMap, [DAN]: `espn:${BOB}` } };
+    expect(toSleeperRosters(twoAccounts(), toSleeper)[1]).toMatchObject({ owner_id: 'sleeper-bob', co_owners: null });
+
+    // Neither on Sleeper: both go under one ESPN owner.
+    const espnOnly = { ...LINK, ownerMap: { [DAN]: `espn:${CARA}` } };
+    const rosters = toSleeperRosters(twoAccounts(), espnOnly);
+    expect(rosters[1].co_owners).toEqual([espnOwnerId(CARA)]);
+    expect(rosters[2].owner_id).toBe(espnOwnerId(CARA));
+  });
+
+  it('lands accounts marked as each other on one owner', () => {
+    const link = { ...LINK, ownerMap: { [BOB]: `espn:${DAN}`, [DAN]: `espn:${BOB}` } };
+    const [owner] = [BOB, DAN].sort();
+    expect(toSleeperRosters(twoAccounts(), link)[1]).toMatchObject({ owner_id: espnOwnerId(owner), co_owners: null });
+  });
+
+  it('names a default ESPN username by first name and last initial', () => {
+    const users = toSleeperUsers(twoAccounts(), { ...LINK, ownerMap: {} });
+    expect(users.find((u) => u.user_id === espnOwnerId(DAN))?.display_name).toBe('Bob S.');
+  });
+});
+
 describe('shortRealName', () => {
   it('shows a first name and last initial only', () => {
     expect(shortRealName({ firstName: ' Jack ', lastName: 'wolf' })).toBe('Jack W.');
@@ -290,6 +330,17 @@ describe('suggestOwnerMap', () => {
       [{ id: 'x', name: 'ESPNFAN1539192024', matchName: 'Jack Wolf' }],
       [{ user_id: 'u1', display_name: 'JackWolf' }],
     )).toEqual({ x: 'u1' });
+  });
+
+  it('treats ESPN accounts with the same full name as one person', () => {
+    const naman = [
+      { id: 'a', name: 'Namangour', matchName: 'Naman Gour' },
+      { id: 'b', name: 'ESPNFAN4908364805', matchName: 'naman  gour' },
+    ];
+    // Not on Sleeper: the second is marked as the same person as the first.
+    expect(suggestOwnerMap(naman, [])).toEqual({ b: 'espn:a' });
+    // One matched on Sleeper: both get that account.
+    expect(suggestOwnerMap(naman, [{ user_id: 'u1', display_name: 'Namangour' }])).toEqual({ a: 'u1', b: 'u1' });
   });
 });
 

@@ -5,7 +5,7 @@ import EspnPasteForm from '@/components/league/EspnPasteForm';
 import { isLeagueCommissioner } from '@/lib/auth';
 import { discoverEspnSeasons, suggestOwnerMap, type EspnSeasonSummary } from '@/lib/espn';
 import { espnPasteUrl } from '@/lib/espn-snapshot';
-import { isEspnLeagueId } from '@/lib/espn-id';
+import { SAME_AS_PREFIX, isEspnLeagueId } from '@/lib/espn-id';
 import { getEspnLinkByEspnId, getEspnLinkForLeagues } from '@/lib/espn-links';
 import { getLeagueChain, getLeagueUsers, type LeagueUser } from '@/lib/sleeper';
 
@@ -92,6 +92,7 @@ export default async function EspnLinkPage({ params, searchParams }: Props) {
     }
   }
   const ownerLabel = (member: { name: string; realName: string | null }) => member.realName ?? member.name;
+  const sortedMembers = [...espnMembers.values()].sort((a, b) => ownerLabel(a).localeCompare(ownerLabel(b)));
   const sameLeague = existing?.espnLeagueId === espnLeagueId;
   const suggested = suggestOwnerMap([...espnMembers.values()], sleeperOptions);
   const ownerDefault = (memberId: string) =>
@@ -200,12 +201,12 @@ export default async function EspnLinkPage({ params, searchParams }: Props) {
               <h2 className="text-lg font-semibold text-gray-200 mb-1">Owners</h2>
               <p className="text-sm text-gray-500 mb-3">
                 Match each ESPN owner to their Sleeper account so their records carry across. Matches by name are
-                filled in; anyone who never joined the Sleeper league keeps their ESPN name.
+                filled in; anyone who never joined the Sleeper league keeps their ESPN name. If someone used two ESPN
+                accounts, pick the same Sleeper account for both, or (if they never joined Sleeper) mark one as the
+                same person as the other.
               </p>
               <div className="space-y-2">
-                {[...espnMembers.values()]
-                  .sort((a, b) => ownerLabel(a).localeCompare(ownerLabel(b)))
-                  .map((member) => (
+                {sortedMembers.map((member) => (
                     <div key={member.id} className="flex items-center justify-between gap-4 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2">
                       <div className="min-w-0">
                         <div className="text-white text-sm">
@@ -228,9 +229,22 @@ export default async function EspnLinkPage({ params, searchParams }: Props) {
                         className="bg-gray-900 border border-gray-700 rounded-md px-2 py-1 text-sm text-white"
                       >
                         <option value="">Not on Sleeper</option>
-                        {sleeperOptions.map((user) => (
-                          <option key={user.user_id} value={user.user_id}>{user.display_name}</option>
-                        ))}
+                        <optgroup label="Sleeper account">
+                          {sleeperOptions.map((user) => (
+                            <option key={user.user_id} value={user.user_id}>{user.display_name}</option>
+                          ))}
+                        </optgroup>
+                        {sortedMembers.length > 1 && (
+                          <optgroup label="Same person as (another ESPN account)">
+                            {sortedMembers
+                              .filter((other) => other.id !== member.id)
+                              .map((other) => (
+                                <option key={other.id} value={`${SAME_AS_PREFIX}${other.id}`}>
+                                  {ownerLabel(other)} ({other.seasons.map(({ season }) => season).sort().join(', ')})
+                                </option>
+                              ))}
+                          </optgroup>
+                        )}
                       </select>
                     </div>
                   ))}
